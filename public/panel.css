@@ -96,7 +96,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--foco); bord
 .cifras b { color: var(--tinta); }
 .rojo, .rojo b { color: var(--rojo) !important; }
 .logo-p { width: 44px; height: 44px; border-radius: 50%; background: var(--indigo-suave); color: var(--indigo); display: grid; place-items: center; overflow: hidden; border: 1px solid var(--linea); }
-.logo-p img { width: 100%; height: 100%; object-fit: cover; }
+.logo-p img { width: 100%; height: 100%; object-fit: contain; padding: 8%; background: #fff; }
 .logo-p.grande { width: 60px; height: 60px; }
 .con-logo { display: flex; align-items: center; gap: 14px; }
 .vacio { text-align: center; padding: 40px 20px; }

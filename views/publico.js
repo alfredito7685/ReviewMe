@@ -24,8 +24,8 @@ function estrellas(n, { error } = {}) {
     `<label for="e${i}"><span class="s" aria-hidden="true">★</span><span class="num">${i}</span><span class="sr">${i} estrella${i > 1 ? 's' : ''}</span></label>`).join('');
   return pagina(n, '¿Cómo fue tu experiencia?', `
 <main class="embudo">
-  ${n.banner ? `<img class="banner" src="/uploads/${esc(n.banner)}" alt="">` : ''}
-  <div class="marco">
+  <div class="marco${n.banner ? ' con-banner' : ''}">
+    ${n.banner ? `<div class="portada"><img src="/uploads/${esc(n.banner)}" alt=""></div>` : ''}
     ${logoImg(n)}
     <p class="saludo">¡Gracias por tu preferencia!</p>
     <h1>¿Cómo fue tu experiencia?</h1>
