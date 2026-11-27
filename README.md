@@ -53,6 +53,15 @@ npm test
 
 **Respaldos:** todo está en el volumen `/data`. Descarga una copia de vez en cuando (Railway tiene respaldos de volumen en **Settings → Backups**).
 
+## Seguridad del inicio de sesión (fuerza bruta)
+
+- **Por cuenta:** 5 contraseñas malas seguidas bloquean esa cuenta 15 minutos; cada bloqueo nuevo dura el doble (máximo 24 h). Mientras está bloqueada, ni la contraseña correcta entra.
+- **Por IP:** 20 fallos en una hora (aunque sean a cuentas distintas) bloquean esa IP con la misma escala.
+- Se guarda en la base de datos: los bloqueos siguen aunque el servidor se reinicie o se despliegue.
+- El mensaje y el tiempo de respuesta son iguales exista o no el correo.
+- "Mi cuenta" (cambiar contraseña) cuenta los fallos igual.
+- Se puede ajustar con `FB_FALLOS_CUENTA` y `FB_FALLOS_IP`. En los logs de Railway aparece `[seguridad] Bloqueado ...` cada vez que se bloquea algo.
+
 ## Correos
 
 - **En Railway:** usa la API de [Resend](https://resend.com): `RESEND_API_KEY=re_...`. El plan Hobby de Railway bloquea los puertos SMTP, así que Gmail no sirve ahí.

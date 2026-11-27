@@ -64,6 +64,13 @@ db.exec(`
     alerta_enviada INTEGER NOT NULL DEFAULT 0,
     creada_en TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  CREATE TABLE IF NOT EXISTS intentos (
+    clave TEXT PRIMARY KEY,
+    fallos INTEGER NOT NULL DEFAULT 0,
+    bloqueos INTEGER NOT NULL DEFAULT 0,
+    bloqueado_hasta INTEGER NOT NULL DEFAULT 0,
+    actualizado INTEGER NOT NULL
+  );
   CREATE INDEX IF NOT EXISTS idx_calif_negocio ON calificaciones(negocio_id);
   CREATE INDEX IF NOT EXISTS idx_quejas_negocio ON quejas(negocio_id, id);
 `);
@@ -183,6 +190,14 @@ module.exports = {
     .all(negocioId, limite).map(leerQueja),
   quejaPorId: (id) => leerQueja(q('SELECT * FROM quejas WHERE id = ?').get(id)),
   cambiarEstadoQueja: (id, estado) => q('UPDATE quejas SET estado = ? WHERE id = ?').run(estado, id),
+
+  // ----- Intentos fallidos de inicio de sesión (contra fuerza bruta) -----
+  intento: (clave) => q('SELECT * FROM intentos WHERE clave = ?').get(clave),
+  guardarIntento: ({ clave, fallos, bloqueos, bloqueado_hasta }) => q(`INSERT INTO intentos (clave, fallos, bloqueos, bloqueado_hasta, actualizado)
+    VALUES (?, ?, ?, ?, ?) ON CONFLICT(clave) DO UPDATE SET fallos = excluded.fallos, bloqueos = excluded.bloqueos,
+    bloqueado_hasta = excluded.bloqueado_hasta, actualizado = excluded.actualizado`).run(clave, fallos, bloqueos, bloqueado_hasta, Date.now()),
+  borrarIntento: (clave) => q('DELETE FROM intentos WHERE clave = ?').run(clave),
+  limpiarIntentos: (antesDe) => q('DELETE FROM intentos WHERE actualizado < ? AND bloqueado_hasta < ?').run(antesDe, Date.now()),
 
   slugify,
   cerrar: () => db.close(),

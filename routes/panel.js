@@ -6,6 +6,7 @@ const db = require('../db');
 const config = require('../config');
 const views = require('../views/panel');
 const { requiereLogin, verificarCsrf, verificarPassword, hashPassword } = require('../lib/auth');
+const fb = require('../lib/fuerza-bruta');
 const { conArchivos, archivo, borrar, borrarSubidos } = require('../lib/uploads');
 const { CORREO_RE, resumenTexto } = require('../lib/encuesta');
 const mailer = require('../mailer');
@@ -181,7 +182,13 @@ router.get('/cuenta', (req, res) => res.send(views.cuenta(req, {})));
 router.post('/cuenta', verificarCsrf, (req, res) => {
   const { actual = '', nueva = '' } = req.body;
   const errores = [];
-  if (!verificarPassword(actual, req.usuario.pass_hash)) errores.push('La contraseña actual no es correcta.');
+  // Cambiar la contraseña también cuenta para el bloqueo por fuerza bruta
+  const bloqueo = fb.minutosBloqueado(req.ip, req.usuario.email);
+  if (bloqueo) return res.status(429).send(views.cuenta(req, { errores: [fb.mensaje(bloqueo)] }));
+  if (!verificarPassword(actual, req.usuario.pass_hash)) {
+    fb.fallo(req.ip, req.usuario.email);
+    errores.push('La contraseña actual no es correcta.');
+  }
   if (String(nueva).length < 8) errores.push('La contraseña nueva debe tener al menos 8 caracteres.');
   if (errores.length) return res.status(400).send(views.cuenta(req, { errores }));
   db.cambiarPassword(req.usuario.id, hashPassword(nueva));

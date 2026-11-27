@@ -7,6 +7,8 @@ const { CORREO_RE } = require('../lib/encuesta');
 const { hashPassword, verificarPassword, iniciarSesion, cerrarSesion, requiereLogin, requiereSuperadmin,
   verificarCsrf, limite } = require('../lib/auth');
 
+const fb = require('../lib/fuerza-bruta');
+
 const router = express.Router();
 
 const registroPermitido = () => config.registroAbierto || db.contarUsuarios() === 0;
@@ -26,12 +28,19 @@ router.get('/', (req, res) => (req.usuario ? res.redirect(303, '/panel') : res.s
 
 router.get('/entrar', (req, res) => (req.usuario ? res.redirect(303, '/panel') : res.send(views.entrar({ registro: registroPermitido() }))));
 
-router.post('/entrar', limite('entrar', 10, 15 * 60e3), (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase();
+router.post('/entrar', limite('entrar', 30, 15 * 60e3), (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase().slice(0, 150);
+  // Si la cuenta o la IP están bloqueadas, ni siquiera se revisa la contraseña
+  const bloqueo = fb.minutosBloqueado(req.ip, email);
+  if (bloqueo) return res.status(429).send(views.entrar({ error: fb.mensaje(bloqueo), email, registro: registroPermitido() }));
   const u = db.usuarioPorEmail(email);
-  if (!u || !verificarPassword(req.body.password || '', u.pass_hash)) {
-    return res.status(401).send(views.entrar({ error: 'Correo o contraseña incorrectos.', email, registro: registroPermitido() }));
+  if (!verificarPassword(req.body.password || '', u?.pass_hash)) {
+    fb.fallo(req.ip, email);
+    const ahora = fb.minutosBloqueado(req.ip, email);
+    const error = ahora ? fb.mensaje(ahora) : 'Correo o contraseña incorrectos.';
+    return res.status(ahora ? 429 : 401).send(views.entrar({ error, email, registro: registroPermitido() }));
   }
+  fb.exito(email);
   iniciarSesion(res, u.id);
   res.redirect(303, '/panel');
 });

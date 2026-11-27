@@ -25,6 +25,15 @@ const config = {
   // Si es "true", cualquiera puede crear cuenta en /registro. Si no, solo el superadmin crea cuentas.
   registroAbierto: process.env.REGISTRO_ABIERTO === 'true',
 
+  // Protección contra fuerza bruta en el inicio de sesión
+  fuerzaBruta: {
+    fallosCuenta: Number(process.env.FB_FALLOS_CUENTA) || 5, // fallos seguidos antes de bloquear una cuenta
+    fallosIp: Number(process.env.FB_FALLOS_IP) || 20, // fallos desde una misma IP antes de bloquearla
+    ventanaMin: 60, // los fallos se cuentan dentro de esta ventana (minutos)
+    bloqueoMin: 15, // primer bloqueo (minutos); cada bloqueo nuevo dura el doble
+    bloqueoMaxMin: 24 * 60, // nunca más de 24 horas
+  },
+
   // Calificación mínima que se manda directo a Google
   minEstrellasGoogle: Number(process.env.MIN_ESTRELLAS_GOOGLE) || 4,
 
