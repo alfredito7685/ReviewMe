@@ -17,9 +17,11 @@ a { color: var(--p, #2563eb); }
 /* Página de estrellas */
 .marco { position: relative; width: min(400px, 100%); margin-top: 52px; padding: 58px 14px 16px; text-align: center;
   background: color-mix(in srgb, var(--tarjeta, #fff) 45%, transparent); border-radius: 30px; box-shadow: 0 20px 50px -25px rgba(15, 23, 42, .35); }
-.logo { position: absolute; top: -46px; left: 50%; transform: translateX(-50%); width: 92px; height: 92px; border-radius: 50%;
-  background: #fff; display: grid; place-items: center; color: #64748b; box-shadow: 0 8px 24px -8px rgba(15, 23, 42, .35); overflow: hidden; }
-.logo img { width: 100%; height: 100%; object-fit: contain; padding: 10%; box-sizing: border-box; }
+/* Insignia del logo: se ajusta al ancho del logo (cuadrado → cuadro redondeado; ancho → más ancho), sin recortarlo */
+.logo { position: absolute; top: -46px; left: 50%; transform: translateX(-50%); min-width: 92px; max-width: min(220px, 70vw); height: 92px;
+  padding: 8px 12px; box-sizing: border-box; border-radius: 26px; background: #fff; display: grid; place-items: center; color: #64748b;
+  box-shadow: 0 8px 24px -8px rgba(15, 23, 42, .35); overflow: hidden; }
+.logo img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; }
 .saludo { margin: 0; font-size: 14px; color: #334155; }
 .marco h1 { margin: 2px 0 14px; font-size: 22px; line-height: 1.2; font-weight: 700; }
 .caja { background: var(--tarjeta, #fff); border-radius: 22px; padding: 16px; text-align: left; }
