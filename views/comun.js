@@ -21,7 +21,7 @@ const FUENTES = '<link rel="preconnect" href="https://fonts.googleapis.com"><lin
 // Versión de los archivos estáticos: cambia en cada despliegue para que el navegador no use CSS/JS viejos
 const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice(0, 10);
 
-function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [] }) {
+function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [], head = '' }) {
   return `<!doctype html>
 <html lang="es">
 <head>
@@ -30,7 +30,7 @@ function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [] }) {
   <meta name="robots" content="noindex">
   <title>${esc(titulo)}</title>
   ${FUENTES}
-  <link rel="stylesheet" href="/${css}?v=${VERSION}">
+  <link rel="stylesheet" href="/${css}?v=${VERSION}">${head}
 </head>
 <body ${bodyAttrs}>
 ${cuerpo}

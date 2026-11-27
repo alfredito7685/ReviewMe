@@ -9,6 +9,7 @@
 
   // ---------- Comportamiento de cada página (se vuelve a ejecutar después de cada cambio) ----------
   function iniciar(raiz) {
+    pintarBoton();
     const sucursales = raiz.querySelector('[data-si-tipo]');
     if (sucursales) {
       const revisar = () => {
@@ -33,6 +34,27 @@
       })
     );
   }
+
+  // ---------- Modo claro / oscuro ----------
+  // Sin elección guardada se usa el del sistema (celular/computadora). El botón guarda la elección en este navegador.
+  const sistemaOscuro = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  const temaActual = () => document.documentElement.dataset.tema || (sistemaOscuro() ? 'oscuro' : 'claro');
+  function pintarBoton() {
+    const b = document.querySelector('[data-tema-boton]');
+    if (!b) return;
+    const oscuro = temaActual() === 'oscuro';
+    b.textContent = oscuro ? '☀' : '☾';
+    b.setAttribute('aria-label', oscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+    b.title = oscuro ? 'Modo claro' : 'Modo oscuro';
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-tema-boton]')) return;
+    const nuevo = temaActual() === 'oscuro' ? 'claro' : 'oscuro';
+    document.documentElement.dataset.tema = nuevo;
+    try { localStorage.setItem('rm_tema', nuevo); } catch { /* modo privado: solo dura esta visita */ }
+    pintarBoton();
+  });
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', pintarBoton);
 
   // Copiar link (delegado: funciona en cualquier página)
   document.addEventListener('click', async (e) => {

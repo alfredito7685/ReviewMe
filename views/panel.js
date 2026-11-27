@@ -6,17 +6,23 @@ const { urlNegocio } = require('../lib/links');
 
 const csrf = (req) => `<input type="hidden" name="_csrf" value="${esc(req.csrf)}">`;
 
+// Aplica el tema guardado (claro/oscuro) antes de pintar, para que no parpadee en blanco
+const TEMA_INICIAL = `<script>try{var t=localStorage.getItem('rm_tema');if(t==='oscuro'||t==='claro')document.documentElement.dataset.tema=t}catch(e){}</script>`;
+
 function layout(req, titulo, cuerpo, scripts = []) {
   const u = req?.usuario;
-  return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], cuerpo: `
+  return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
 <header class="barra">
   <a class="marca" href="${u ? '/panel' : '/'}"><span class="isotipo">★</span>ReviewMe</a>
+  <div class="barra-derecha">
   ${u ? `<nav>
     <a href="/panel">Mis negocios</a>
     ${u.superadmin ? '<a href="/admin">Cuentas</a>' : ''}
     <a href="/panel/cuenta">Mi cuenta</a>
     <form method="post" action="/salir">${csrf(req)}<button class="link">Salir</button></form>
   </nav>` : ''}
+    <button type="button" class="boton-tema" data-tema-boton aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro">◐</button>
+  </div>
 </header>
 <main class="contenido">${avisoSuscripcion(req)}${cuerpo}</main>` });
 }
