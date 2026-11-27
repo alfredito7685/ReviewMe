@@ -18,6 +18,9 @@ const estrellasTexto = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 const FUENTES = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
   '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">';
 
+// Versión de los archivos estáticos: cambia en cada despliegue para que el navegador no use CSS/JS viejos
+const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice(0, 10);
+
 function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [] }) {
   return `<!doctype html>
 <html lang="es">
@@ -27,11 +30,11 @@ function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [] }) {
   <meta name="robots" content="noindex">
   <title>${esc(titulo)}</title>
   ${FUENTES}
-  <link rel="stylesheet" href="/${css}">
+  <link rel="stylesheet" href="/${css}?v=${VERSION}">
 </head>
 <body ${bodyAttrs}>
 ${cuerpo}
-${scripts.map((s) => `<script src="/${s}" defer></script>`).join('')}
+${scripts.map((s) => `<script src="/${s}?v=${VERSION}" defer></script>`).join('')}
 </body>
 </html>`;
 }

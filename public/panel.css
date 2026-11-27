@@ -116,3 +116,21 @@ tr.pendiente td:first-child { box-shadow: inset 3px 0 0 #f97316; }
 .aviso-pago { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
 .pill.aviso { background: #fffbeb; color: #92400e; margin: 0; border: 0; padding: 2px 10px; }
 .pill.alerta { background: #fef2f2; color: #991b1b; margin: 0; border: 0; padding: 2px 10px; }
+
+/* Navegación suave: barra de carga arriba y avisos flotantes */
+html.cargando::before {
+  content: ''; position: fixed; top: 0; left: 0; height: 3px; width: 100%; z-index: 1000;
+  background: linear-gradient(90deg, transparent, #2563eb, transparent); background-size: 50% 100%; background-repeat: no-repeat;
+  animation: rm-carga 0.9s linear infinite;
+}
+html.cargando button[disabled] { opacity: 0.6; cursor: progress; }
+@keyframes rm-carga { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1000; max-width: min(92vw, 520px);
+  padding: 12px 16px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15); font-size: 14px;
+  transition: opacity 0.4s, transform 0.4s;
+}
+.toast.ok { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+.toast.error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.toast.fuera { opacity: 0; transform: translate(-50%, 10px); }
+@media (prefers-reduced-motion: reduce) { html.cargando::before { animation: none; } .toast { transition: none; } }
