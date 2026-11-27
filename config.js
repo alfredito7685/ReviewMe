@@ -1,0 +1,54 @@
+require('dotenv').config();
+const path = require('path');
+
+const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
+
+const config = {
+  port: Number(process.env.PORT) || 3000,
+  // Dirección pública (la que va en los links y QR). En Railway: https://tudominio.com
+  baseUrl: (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, ''),
+  produccion: process.env.NODE_ENV === 'production',
+  zonaHoraria: process.env.ZONA_HORARIA || 'America/Mexico_City',
+
+  dataDir,
+  dbPath: process.env.DB_PATH || path.join(dataDir, 'reviewme.db'),
+  uploadsDir: path.join(dataDir, 'uploads'), // logos y banners (públicos)
+  privadoDir: path.join(dataDir, 'privado'), // fotos de quejas (solo en el panel)
+
+  // Cuenta con permisos para crear cuentas de clientes y cambiar planes
+  superadminEmail: (process.env.SUPERADMIN_EMAIL || '').trim().toLowerCase(),
+  // Si es "true", cualquiera puede crear cuenta en /registro. Si no, solo el superadmin crea cuentas.
+  registroAbierto: process.env.REGISTRO_ABIERTO === 'true',
+
+  // Calificación mínima que se manda directo a Google
+  minEstrellasGoogle: Number(process.env.MIN_ESTRELLAS_GOOGLE) || 4,
+
+  planes: {
+    basico: { nombre: 'Básico', negocios: 1 },
+    profesional: { nombre: 'Profesional', negocios: Number(process.env.PLAN_PROFESIONAL_NEGOCIOS) || 5 },
+    agencias: { nombre: 'Agencias', negocios: Infinity },
+  },
+
+  smtp: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT) || 465,
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.SMTP_FROM || process.env.SMTP_USER || 'ReviewMe <avisos@localhost>',
+  },
+
+  // API de Resend (recomendada en Railway: el plan Hobby bloquea SMTP)
+  resend: {
+    apiKey: process.env.RESEND_API_KEY || '',
+    from: process.env.RESEND_FROM || 'ReviewMe <onboarding@resend.dev>',
+  },
+
+  // Datos del responsable para el aviso de privacidad
+  privacidad: {
+    responsable: process.env.PRIVACIDAD_RESPONSABLE || '[Nombre o razón social del responsable]',
+    domicilio: process.env.PRIVACIDAD_DOMICILIO || '[Domicilio del responsable]',
+    correo: process.env.PRIVACIDAD_CORREO || '[correo de contacto para datos personales]',
+  },
+};
+
+module.exports = config;

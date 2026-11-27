@@ -1,0 +1,73 @@
+# ReviewMe
+
+Embudo de reseñas para negocios, según la propuesta "ReviewMe: propuesta para tu negocio".
+
+- Cada negocio tiene su link (`/r/nombre-del-negocio`) y su QR, con su logo, banner y colores.
+- **4 o 5 estrellas:** el cliente va directo al perfil de Google del negocio, sin encuesta.
+- **1 a 3 estrellas:** el cliente llena un formulario de queja que le llega al dueño por correo. Puede ser el **sencillo** (opinión, correo y teléfono) o la **encuesta de restaurantes de 4 pasos** (visita, qué falló, detalles con foto, solución y contacto).
+- Si alguien dice que se sintió mal después de comer, el correo llega marcado como **URGENTE**.
+- Panel con login: crear y editar negocios, estadísticas, bandeja de quejas (pendiente/atendida), QR en PNG y CSV.
+- Planes: Básico (1 negocio), Profesional (`PLAN_PROFESIONAL_NEGOCIOS`) y Agencias (ilimitados). El superadmin crea las cuentas y cambia planes en `/admin`.
+
+## Probarlo en tu compu
+
+Necesitas Node.js 22.13 o más nuevo.
+
+```bash
+npm install
+copy .env.example .env        # en Mac/Linux: cp .env.example .env
+# en .env pon tu correo en SUPERADMIN_EMAIL
+npm start
+```
+
+1. Abre http://localhost:3000/registro y crea la primera cuenta **con el mismo correo de SUPERADMIN_EMAIL**. (Después de la primera, el registro se cierra si `REGISTRO_ABIERTO=false`.)
+2. En **Mis negocios → Crear negocio** sube el logo, pega la URL de Google y elige el formulario.
+3. Abre el link del negocio y prueba con distintas calificaciones.
+
+Si no configuras el correo, las alertas se imprimen en la terminal.
+
+## Pruebas automáticas
+
+```bash
+npm test
+```
+
+## Subirlo a internet (Railway)
+
+1. Sube el proyecto a un repositorio **privado** de GitHub (el `.gitignore` ya deja fuera `.env`, `data/` y `node_modules/`).
+2. En https://railway.com → **New Project → Deploy from GitHub repo** → elige el repositorio.
+3. En el servicio: **Settings → Volumes → Add volume** con *mount path* `/data`. Ahí viven la base de datos, los logos y las fotos.
+4. En **Variables** pega todo lo de tu `.env`, con estos cambios:
+   - `NODE_ENV=production`
+   - `DATA_DIR=/data`
+   - `BASE_URL=https://tu-dominio` (o la dirección `*.up.railway.app` mientras conectas el dominio)
+   - No pongas `PORT`; Railway lo asigna solo.
+   - **Correo:** Railway Hobby bloquea el SMTP (Gmail no funciona ahí). Pon `RESEND_API_KEY` (y `RESEND_FROM`) y quita las `SMTP_*`.
+5. **Settings → Networking → Custom domain** para conectar tu dominio (te da un registro CNAME para ponerlo en tu proveedor de dominio).
+6. Entra a `https://tu-dominio/registro` y crea la cuenta del superadmin.
+
+**Respaldos:** todo está en el volumen `/data`. Descarga una copia de vez en cuando (Railway tiene respaldos de volumen en **Settings → Backups**).
+
+## Correos
+
+- **En Railway:** usa la API de [Resend](https://resend.com): `RESEND_API_KEY=re_...`. El plan Hobby de Railway bloquea los puertos SMTP, así que Gmail no sirve ahí.
+  - Sin dominio verificado, Resend solo envía al correo con el que creaste tu cuenta de Resend, desde `ReviewMe <onboarding@resend.dev>`. Sirve para pruebas.
+  - Ya con tu dominio verificado en Resend: `RESEND_FROM=ReviewMe <avisos@tudominio.mx>` y ya puede enviar a cualquier dueño.
+- **En tu compu:** puedes usar Gmail por SMTP con una contraseña de aplicación (tiene límite diario y es más fácil que caiga en spam). Si hay `RESEND_API_KEY`, se usa Resend en lugar de SMTP.
+
+## Estructura
+
+```
+server.js            arranca el servidor
+app.js               arma las rutas
+config.js            lee el .env
+db.js                base de datos SQLite (usuarios, negocios, calificaciones, quejas)
+mailer.js            correos de alerta
+lib/                 auth (login, sesiones, CSRF), uploads (imágenes), encuesta (preguntas y validación)
+routes/publico.js    embudo público /r/:slug y aviso de privacidad
+routes/panel.js      panel del dueño /panel
+routes/cuenta.js     entrar, registro, salir y superadmin /admin
+views/               HTML de las páginas
+public/              estilos y JavaScript del navegador
+test/                pruebas automáticas
+```

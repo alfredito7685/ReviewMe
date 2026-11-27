@@ -1,0 +1,275 @@
+const { esc, fecha, estrellasTexto, documento } = require('./comun');
+const { resumenTexto } = require('../lib/encuesta');
+const config = require('../config');
+const { smtpListo } = require('../mailer');
+
+const csrf = (req) => `<input type="hidden" name="_csrf" value="${esc(req.csrf)}">`;
+
+function layout(req, titulo, cuerpo, scripts = []) {
+  const u = req?.usuario;
+  return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], cuerpo: `
+<header class="barra">
+  <a class="marca" href="${u ? '/panel' : '/'}"><span class="isotipo">★</span>ReviewMe</a>
+  ${u ? `<nav>
+    <a href="/panel">Mis negocios</a>
+    ${u.superadmin ? '<a href="/admin">Cuentas</a>' : ''}
+    <a href="/panel/cuenta">Mi cuenta</a>
+    <form method="post" action="/salir">${csrf(req)}<button class="link">Salir</button></form>
+  </nav>` : ''}
+</header>
+<main class="contenido">${cuerpo}</main>` });
+}
+
+const errores = (lista) => (lista?.length ? `<div class="error"><ul>${lista.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : '');
+const plan = (u) => config.planes[u.plan] || config.planes.basico;
+const limiteTxt = (n) => (n === Infinity ? 'ilimitados' : n);
+
+// ---------- Cuenta ----------
+function entrar({ error, email = '', registro }) {
+  return layout(null, 'Entrar', `
+<section class="angosto">
+  <p class="ceja">ReviewMe · Panel</p>
+  <h1>Entrar</h1>
+  ${errores(error ? [error] : [])}
+  <form class="tarjeta" method="post" action="/entrar">
+    <label>Correo<input type="email" name="email" required value="${esc(email)}" autocomplete="email"></label>
+    <label>Contraseña<input type="password" name="password" required autocomplete="current-password"></label>
+    <button class="primario">Entrar</button>
+  </form>
+  ${registro ? '<p class="nota">¿No tienes cuenta? <a href="/registro">Crea una</a></p>' : '<p class="nota">¿No tienes cuenta? Pídela a quien te vendió ReviewMe.</p>'}
+</section>`);
+}
+
+function registro({ errores: e = [], valores = {}, primero }) {
+  return layout(null, 'Crear cuenta', `
+<section class="angosto">
+  <p class="ceja">ReviewMe · Panel</p>
+  <h1>Crear cuenta</h1>
+  ${primero ? '<p class="nota">Es la primera cuenta del sistema. Para que tenga permisos de administrador, usa el mismo correo que pusiste en SUPERADMIN_EMAIL.</p>' : ''}
+  ${errores(e)}
+  <form class="tarjeta" method="post" action="/registro">
+    <label>Tu nombre<input name="nombre" required maxlength="100" value="${esc(valores.nombre)}" autocomplete="name"></label>
+    <label>Correo<input type="email" name="email" required maxlength="150" value="${esc(valores.email)}" autocomplete="email"></label>
+    <label>Contraseña (mínimo 8 caracteres)<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <button class="primario">Crear cuenta</button>
+  </form>
+  <p class="nota">¿Ya tienes cuenta? <a href="/entrar">Entra</a></p>
+</section>`);
+}
+
+function cuenta(req, { errores: e = [], ok }) {
+  const u = req.usuario, p = plan(u);
+  return layout(req, 'Mi cuenta', `
+<section class="angosto">
+  <h1>Mi cuenta</h1>
+  <div class="tarjeta">
+    <p><b>${esc(u.nombre)}</b><br>${esc(u.email)}</p>
+    <p>Plan <b>${esc(p.nombre)}</b>: hasta ${limiteTxt(p.negocios)} negocio${p.negocios === 1 ? '' : 's'}.</p>
+  </div>
+  <h2>Cambiar contraseña</h2>
+  ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+  <form class="tarjeta" method="post" action="/panel/cuenta">${csrf(req)}
+    <label>Contraseña actual<input type="password" name="actual" required autocomplete="current-password"></label>
+    <label>Contraseña nueva (mínimo 8)<input type="password" name="nueva" required minlength="8" autocomplete="new-password"></label>
+    <button class="primario">Guardar contraseña</button>
+  </form>
+</section>`);
+}
+
+// ---------- Mis negocios ----------
+function inicio(req, negocios) {
+  const p = plan(req.usuario);
+  const lleno = negocios.length >= p.negocios;
+  return layout(req, 'Mis negocios', `
+<div class="titulo-fila">
+  <div><p class="ceja">ReviewMe · Panel</p><h1>Mis negocios</h1>
+  <p class="nota">Plan ${esc(p.nombre)} · ${negocios.length} de ${limiteTxt(p.negocios)} negocio${p.negocios === 1 ? '' : 's'}</p></div>
+  ${lleno ? '<span class="nota">Llegaste al límite de tu plan. Para agregar más negocios, cambia de plan.</span>'
+    : '<a class="primario" href="/panel/negocios/nuevo">+ Crear negocio</a>'}
+</div>
+${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
+  <a class="tarjeta negocio" href="/panel/negocios/${n.id}">
+    <span class="logo-p">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
+    <span><b>${esc(n.nombre)}</b><br><small>${esc(config.baseUrl)}/r/${esc(n.slug)}</small></span>
+    <span class="cifras"><span><b>${n.calificaciones}</b> calificaciones</span><span><b>${n.promedio ?? '–'}</b> promedio</span>
+    <span class="${n.pendientes ? 'rojo' : ''}"><b>${n.pendientes}</b> quejas pendientes</span></span>
+  </a>`).join('')}</div>`
+  : '<div class="tarjeta vacio"><h2>Aún no tienes negocios</h2><p>Crea el primero: sube tu logo, pega la URL de tu perfil de Google y recibe tu link para compartir.</p></div>'}`);
+}
+
+// ---------- Crear / editar negocio (página 9) ----------
+function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
+  const c = (campo, def) => esc(n[campo] || def);
+  const color = (campo, def, etiqueta) =>
+    `<label class="color"><input type="color" name="${campo}" value="${c(campo, def)}"><span>${etiqueta}</span></label>`;
+  const subida = (campo, ayuda, actual) => `
+    <label class="subida">${actual ? `<img src="/uploads/${esc(actual)}" alt="">` : '<span class="flecha">⇧</span>'}
+      <input type="file" name="${campo}" accept="image/png,image/jpeg,image/webp,image/svg+xml"><small>${ayuda}</small></label>`;
+  return layout(req, nuevo ? 'Crear negocio' : 'Editar negocio', `
+<section class="medio">
+  <div class="titulo-fila">
+    <div><p class="ceja">ReviewMe · Panel</p><h1>${nuevo ? 'Crear negocio' : 'Editar negocio'}</h1>
+    <p class="nota">Agrega tu marca y crea embudos de reseñas para compartir</p></div>
+    <a class="secundario" href="${nuevo ? '/panel' : `/panel/negocios/${n.id}`}">← Volver al panel</a>
+  </div>
+  ${errores(e)}
+  <form class="tarjeta" method="post" action="${nuevo ? '/panel/negocios' : `/panel/negocios/${n.id}`}" enctype="multipart/form-data">${csrf(req)}
+    <div class="dos">
+      <div><span class="etq">Logo del negocio</span>${subida('logo', 'PNG, JPG o SVG', n.logo)}</div>
+      <div><span class="etq">Banner</span>${subida('banner', '800×400 px', n.banner)}</div>
+    </div>
+    <div class="dos">
+      <label>Nombre del negocio<input name="nombre" required maxlength="80" placeholder="Nombre de tu negocio" value="${c('nombre', '')}"></label>
+      <label>Correo electrónico<input type="email" name="correo" required maxlength="150" placeholder="negocio@ejemplo.com" value="${c('correo', '')}">
+        <small>Aquí llegan las quejas.</small></label>
+    </div>
+    <label class="resaltado">URL del perfil de Google<input type="url" name="google_url" required placeholder="https://g.page/tu-negocio" value="${c('google_url', '')}">
+      <small>En tu Perfil de Empresa de Google: «Pedir reseñas» → copia el enlace.</small></label>
+    <span class="etq">Colores de marca</span>
+    <div class="colores">${color('color_principal', '#2563eb', 'Principal')}${color('color_secundario', '#f97316', 'Secundario')}</div>
+    <span class="etq">Colores de fondo</span>
+    <div class="colores">${color('color_fondo', '#d6d3d1', 'Fondo')}${color('color_tarjeta', '#ffffff', 'Tarjeta')}${color('color_estrellas', '#f4f4f5', 'Estrellas')}</div>
+    <span class="etq">Formulario para 1 a 3 estrellas</span>
+    <div class="opciones-tipo">
+      <label><input type="radio" name="tipo_encuesta" value="sencilla"${n.tipo_encuesta !== 'restaurante' ? ' checked' : ''}>
+        <span><b>Sencillo</b><small>Opinión, correo y teléfono. Para cualquier negocio.</small></span></label>
+      <label><input type="radio" name="tipo_encuesta" value="restaurante"${n.tipo_encuesta === 'restaurante' ? ' checked' : ''}>
+        <span><b>Restaurante (4 pasos)</b><small>Visita, qué falló, detalles y cómo resolverlo.</small></span></label>
+    </div>
+    <label data-si-tipo>Sucursales (una por línea)<textarea name="sucursales" rows="3" placeholder="Sucursal Centro&#10;Sucursal Norte">${esc((n.sucursales || []).join('\n'))}</textarea>
+      <small>Si lo dejas vacío, no se pregunta la sucursal.</small></label>
+    <button class="primario ancho">${nuevo ? '+ Crear negocio' : 'Guardar cambios'}</button>
+    ${nuevo ? '<p class="nota centro">Al crearlo, recibes un link para compartir tu embudo de reseñas</p>' : ''}
+  </form>
+</section>`);
+}
+
+// ---------- Detalle de un negocio ----------
+function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba }) {
+  const link = `${config.baseUrl}/r/${n.slug}`;
+  const barras = [5, 4, 3, 2, 1].map((i) => {
+    const pct = r.total ? Math.round((r.dist[i] / r.total) * 100) : 0;
+    return `<div class="barra"><span>${i} ★</span><div><i class="${i >= config.minEstrellasGoogle ? '' : 'baja'}" style="width:${pct}%"></i></div><span>${r.dist[i]}</span></div>`;
+  }).join('');
+  const filasQ = quejas.map((q) => {
+    const d = q.datos;
+    const texto = q.tipo === 'sencilla' ? d.opinion : d.que_paso;
+    return `<tr class="${q.estado === 'pendiente' ? 'pendiente' : ''}">
+      <td>${fecha(q.creada_en)}</td>
+      <td class="est">${estrellasTexto(q.estrellas)}</td>
+      <td>${esc(q.nombre || q.correo || '')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}</td>
+      <td class="corto">${esc(String(texto || '').slice(0, 120))}</td>
+      <td>${q.estado === 'pendiente' ? '<span class="pill">Pendiente</span>' : '<span class="pill ok">Atendida</span>'}</td>
+      <td><a href="/panel/quejas/${q.id}">Ver</a></td></tr>`;
+  }).join('');
+  return layout(req, n.nombre, `
+${prueba ? `<div class="${prueba.ok ? 'exito' : 'error'}">${esc(prueba.msg)}</div>` : ''}
+${!smtpListo ? `<div class="error"><b>Los correos de quejas no se están enviando.</b> Falta configurar el correo en el archivo <code>.env</code> o en las variables del servidor
+  (RESEND_API_KEY, o SMTP_HOST, SMTP_USER y SMTP_PASS) y reiniciar. Mientras tanto, las quejas sí se guardan aquí en la bandeja.</div>` : ''}
+${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia tu link y empieza a compartirlo por correo, WhatsApp o con el código QR.</div>' : ''}
+<div class="titulo-fila">
+  <div class="con-logo"><span class="logo-p grande">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
+    <div><p class="ceja">${n.tipo_encuesta === 'restaurante' ? 'Encuesta de restaurante' : 'Formulario sencillo'}</p><h1>${esc(n.nombre)}</h1></div></div>
+  <a class="secundario" href="/panel/negocios/${n.id}/editar">Editar negocio</a>
+</div>
+
+<section class="tarjeta link-caja">
+  <div class="qr"><img src="${qrDataUrl}" alt="Código QR del link" width="150" height="150"></div>
+  <div>
+    <span class="etq">Tu link para compartir</span>
+    <div class="copiar"><input readonly value="${esc(link)}" id="link"><button type="button" class="primario" data-copiar="link">Copiar</button></div>
+    <p class="acciones"><a href="${esc(link)}" target="_blank">Abrir el link</a> · <a href="/panel/negocios/${n.id}/qr.png">Descargar QR (PNG)</a> · <a href="/panel/negocios/${n.id}/quejas.csv">Exportar quejas (CSV)</a></p>
+    <form class="en-linea" method="post" action="/panel/negocios/${n.id}/probar-correo">${csrf(req)}
+      <button class="secundario">Enviar correo de prueba</button><span class="nota">a ${esc(n.correo)}</span></form>
+  </div>
+</section>
+
+<div class="kpis">
+  <div class="kpi"><b>${r.total}</b><span>Calificaciones</span></div>
+  <div class="kpi"><b>${r.promedio}</b><span>Promedio ★</span></div>
+  <div class="kpi"><b>${r.google}</b><span>Enviados a Google (${config.minEstrellasGoogle}–5★)</span></div>
+  <div class="kpi ${r.pendientes ? 'alerta' : ''}"><b>${r.pendientes}</b><span>Quejas pendientes${r.urgentes ? ` · ${r.urgentes} urgente${r.urgentes > 1 ? 's' : ''}` : ''}</span></div>
+</div>
+
+<div class="dos-col">
+  <section class="tarjeta"><h2>Calificaciones</h2>${barras}</section>
+  <section class="tarjeta"><h2>Cómo funciona tu link</h2>
+    <p>Con <b>${config.minEstrellasGoogle} o 5 estrellas</b>, tu cliente va directo a tu perfil de Google para publicar su reseña.</p>
+    <p>Con <b>1 a ${config.minEstrellasGoogle - 1} estrellas</b>, contesta el ${n.tipo_encuesta === 'restaurante' ? 'cuestionario de 4 pasos' : 'formulario de opinión'} y te llega por correo a <b>${esc(n.correo)}</b>.</p>
+  </section>
+</div>
+
+<section class="tarjeta">
+  <h2>Bandeja de quejas</h2>
+  ${quejas.length ? `<div class="tabla"><table class="stack">
+    <thead><tr><th>Fecha</th><th>Calificación</th><th>Cliente</th><th>Comentario</th><th>Estado</th><th></th></tr></thead>
+    <tbody>${filasQ}</tbody></table></div>` : '<p class="nota">Aún no hay quejas. Cuando alguien califique con 1 a 3 estrellas, aparecerá aquí.</p>'}
+</section>`);
+}
+
+// ---------- Detalle de una queja ----------
+function queja(req, n, q) {
+  const d = q.datos;
+  const tel = String(q.telefono || '').replace(/\D/g, '');
+  const wa = tel ? `https://wa.me/${tel.length === 10 ? '52' + tel : tel}` : '';
+  return layout(req, `Queja de ${q.nombre || q.correo}`, `
+<section class="medio">
+  <a class="volver" href="/panel/negocios/${n.id}">← ${esc(n.nombre)}</a>
+  <div class="titulo-fila">
+    <div><p class="ceja">${fecha(q.creada_en)} · <span class="est">${estrellasTexto(q.estrellas)}</span></p>
+      <h1>${esc(q.nombre || q.correo || 'Cliente')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}</h1></div>
+    <form method="post" action="/panel/quejas/${q.id}/estado">${csrf(req)}
+      <input type="hidden" name="estado" value="${q.estado === 'pendiente' ? 'atendida' : 'pendiente'}">
+      <button class="${q.estado === 'pendiente' ? 'primario' : 'secundario'}">${q.estado === 'pendiente' ? 'Marcar como atendida' : 'Regresar a pendiente'}</button>
+    </form>
+  </div>
+  <p class="nota">Correo al dueño: ${q.alerta_enviada ? '<b>enviado</b>' : `<b class="rojo">no enviado</b>${q.alerta_error ? ` · ${esc(q.alerta_error)}` : ''}`}</p>
+  ${q.urgente ? '<div class="error">Este cliente dice que alguien se sintió mal después de comer. Contáctalo hoy mismo.</div>' : ''}
+  <div class="contacto">
+    ${q.correo ? `<a class="secundario" href="mailto:${esc(q.correo)}">Correo: ${esc(q.correo)}</a>` : ''}
+    ${wa ? `<a class="secundario" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp: ${esc(q.telefono)}</a>` : ''}
+    ${tel ? `<a class="secundario" href="tel:${esc(tel)}">Llamar</a>` : ''}
+    ${d.medio ? `<span class="nota">Prefiere: <b>${esc(d.medio)}</b></span>` : ''}
+  </div>
+  <dl class="tarjeta datos">${resumenTexto(q).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  ${q.foto ? `<div class="tarjeta"><h2>Foto</h2><img class="foto" src="/panel/quejas/${q.id}/foto" alt="Foto que subió el cliente"></div>` : ''}
+</section>`);
+}
+
+// ---------- Superadmin ----------
+function admin(req, usuarios, { errores: e = [], ok } = {}) {
+  const opcionesPlan = (actual) => Object.entries(config.planes)
+    .map(([k, p]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${esc(p.nombre)} (${limiteTxt(p.negocios)})</option>`).join('');
+  return layout(req, 'Cuentas', `
+<h1>Cuentas de clientes</h1>
+${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+<div class="dos-col">
+<form class="tarjeta" method="post" action="/admin/usuarios">${csrf(req)}
+  <h2>Crear cuenta para un cliente</h2>
+  <label>Nombre<input name="nombre" required maxlength="100"></label>
+  <label>Correo<input type="email" name="email" required maxlength="150"></label>
+  <label>Contraseña temporal (mínimo 8)<input name="password" required minlength="8"></label>
+  <label>Plan<select name="plan">${opcionesPlan('basico')}</select></label>
+  <button class="primario">Crear cuenta</button>
+</form>
+<div class="tarjeta"><h2>Planes</h2>${Object.values(config.planes).map((p) => `<p><b>${esc(p.nombre)}</b>: ${limiteTxt(p.negocios)} negocio(s)</p>`).join('')}
+<p class="nota">El cobro se hace fuera del sistema; aquí solo cambias el plan de cada cuenta.</p></div>
+</div>
+<section class="tarjeta"><div class="tabla"><table class="stack">
+<thead><tr><th>Cliente</th><th>Correo</th><th>Negocios</th><th>Alta</th><th>Plan</th></tr></thead>
+<tbody>${usuarios.map((u) => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.email)}</td><td>${u.negocios}</td><td>${fecha(u.creado_en, false)}</td>
+<td><form class="en-linea" method="post" action="/admin/usuarios/${u.id}/plan">${csrf(req)}<select name="plan">${opcionesPlan(u.plan)}</select><button class="secundario">Guardar</button></form></td></tr>`).join('')}</tbody>
+</table></div></section>`);
+}
+
+function portada(req) {
+  return layout(req, 'ReviewMe', `
+<section class="angosto centro portada">
+  <span class="isotipo grande">★</span>
+  <h1>ReviewMe</h1>
+  <p class="nota">Más reseñas de 5 estrellas en Google. Y las quejas, directo a tu correo.</p>
+  <a class="primario" href="/entrar">Entrar al panel</a>
+</section>`);
+}
+
+module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, admin, portada };

@@ -1,0 +1,189 @@
+// Usa el SQLite que ya trae Node.js (node:sqlite), así no hay que compilar nada.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+const config = require('./config');
+
+for (const dir of [path.dirname(config.dbPath), config.uploadsDir, config.privadoDir]) fs.mkdirSync(dir, { recursive: true });
+
+const db = new DatabaseSync(config.dbPath);
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    pass_hash TEXT NOT NULL,
+    plan TEXT NOT NULL DEFAULT 'basico',
+    creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS sesiones (
+    token_hash TEXT PRIMARY KEY,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    csrf TEXT NOT NULL,
+    expira TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS negocios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    slug TEXT NOT NULL UNIQUE,
+    nombre TEXT NOT NULL,
+    correo TEXT NOT NULL,
+    google_url TEXT NOT NULL,
+    logo TEXT, banner TEXT,
+    color_principal TEXT NOT NULL DEFAULT '#2563eb',
+    color_secundario TEXT NOT NULL DEFAULT '#f97316',
+    color_fondo TEXT NOT NULL DEFAULT '#d6d3d1',
+    color_tarjeta TEXT NOT NULL DEFAULT '#ffffff',
+    color_estrellas TEXT NOT NULL DEFAULT '#f4f4f5',
+    tipo_encuesta TEXT NOT NULL DEFAULT 'sencilla' CHECK (tipo_encuesta IN ('sencilla','restaurante')),
+    sucursales TEXT NOT NULL DEFAULT '[]',
+    creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS calificaciones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    negocio_id INTEGER NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
+    estrellas INTEGER NOT NULL CHECK (estrellas BETWEEN 1 AND 5),
+    destino TEXT NOT NULL CHECK (destino IN ('google','queja')),
+    token TEXT NOT NULL UNIQUE,
+    creada_en TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS quejas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    negocio_id INTEGER NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
+    calificacion_id INTEGER UNIQUE REFERENCES calificaciones(id) ON DELETE SET NULL,
+    estrellas INTEGER NOT NULL,
+    tipo TEXT NOT NULL,
+    nombre TEXT, correo TEXT, telefono TEXT,
+    urgente INTEGER NOT NULL DEFAULT 0,
+    foto TEXT,
+    datos TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','atendida')),
+    alerta_enviada INTEGER NOT NULL DEFAULT 0,
+    creada_en TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_calif_negocio ON calificaciones(negocio_id);
+  CREATE INDEX IF NOT EXISTS idx_quejas_negocio ON quejas(negocio_id, id);
+`);
+
+// Migraciones sencillas para bases creadas con versiones anteriores
+const columnas = db.prepare('PRAGMA table_info(quejas)').all().map((c) => c.name);
+if (!columnas.includes('alerta_error')) db.exec('ALTER TABLE quejas ADD COLUMN alerta_error TEXT');
+
+const q = (sql) => db.prepare(sql);
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+function slugify(texto) {
+  return String(texto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'negocio';
+}
+
+function leerNegocio(n) {
+  if (!n) return null;
+  return { ...n, sucursales: JSON.parse(n.sucursales || '[]') };
+}
+function leerQueja(x) {
+  return x ? { ...x, datos: JSON.parse(x.datos) } : null;
+}
+
+const COLUMNAS_NEGOCIO = ['nombre', 'correo', 'google_url', 'logo', 'banner', 'color_principal', 'color_secundario',
+  'color_fondo', 'color_tarjeta', 'color_estrellas', 'tipo_encuesta', 'sucursales'];
+
+module.exports = {
+  // ----- Usuarios -----
+  crearUsuario({ nombre, email, passHash, plan = 'basico' }) {
+    return Number(q('INSERT INTO usuarios (nombre, email, pass_hash, plan) VALUES (?, ?, ?, ?)')
+      .run(nombre, email.toLowerCase(), passHash, plan).lastInsertRowid);
+  },
+  usuarioPorEmail: (email) => q('SELECT * FROM usuarios WHERE email = ?').get(String(email).toLowerCase()),
+  usuarioPorId: (id) => q('SELECT * FROM usuarios WHERE id = ?').get(id),
+  contarUsuarios: () => q('SELECT COUNT(*) AS n FROM usuarios').get().n,
+  listarUsuarios: () => q(`SELECT u.*, (SELECT COUNT(*) FROM negocios WHERE usuario_id = u.id) AS negocios
+    FROM usuarios u ORDER BY u.id DESC`).all(),
+  cambiarPlan: (id, plan) => q('UPDATE usuarios SET plan = ? WHERE id = ?').run(plan, id),
+  cambiarPassword: (id, passHash) => {
+    q('UPDATE usuarios SET pass_hash = ? WHERE id = ?').run(passHash, id);
+    q('DELETE FROM sesiones WHERE usuario_id = ?').run(id);
+  },
+
+  // ----- Sesiones (en la cookie va el token; aquí solo su hash) -----
+  crearSesion(usuarioId) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const csrf = crypto.randomBytes(24).toString('hex');
+    const expira = new Date(Date.now() + 30 * 864e5).toISOString();
+    q('INSERT INTO sesiones (token_hash, usuario_id, csrf, expira) VALUES (?, ?, ?, ?)').run(sha(token), usuarioId, csrf, expira);
+    q("DELETE FROM sesiones WHERE expira < ?").run(new Date().toISOString());
+    return token;
+  },
+  sesion(token) {
+    if (!token) return null;
+    const s = q('SELECT * FROM sesiones WHERE token_hash = ?').get(sha(token));
+    if (!s || s.expira < new Date().toISOString()) return null;
+    return s;
+  },
+  borrarSesion: (token) => token && q('DELETE FROM sesiones WHERE token_hash = ?').run(sha(token)),
+
+  // ----- Negocios -----
+  crearNegocio(usuarioId, datos) {
+    let base = slugify(datos.nombre), slug = base, i = 2;
+    while (q('SELECT 1 FROM negocios WHERE slug = ?').get(slug)) slug = `${base}-${i++}`;
+    const cols = COLUMNAS_NEGOCIO.filter((c) => datos[c] !== undefined);
+    const vals = cols.map((c) => (c === 'sucursales' ? JSON.stringify(datos[c]) : datos[c]));
+    const id = q(`INSERT INTO negocios (usuario_id, slug, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`)
+      .run(usuarioId, slug, ...vals).lastInsertRowid;
+    return Number(id);
+  },
+  actualizarNegocio(id, datos) {
+    const cols = COLUMNAS_NEGOCIO.filter((c) => datos[c] !== undefined);
+    if (!cols.length) return;
+    const vals = cols.map((c) => (c === 'sucursales' ? JSON.stringify(datos[c]) : datos[c]));
+    q(`UPDATE negocios SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE id = ?`).run(...vals, id);
+  },
+  negocioPorSlug: (slug) => leerNegocio(q('SELECT * FROM negocios WHERE slug = ?').get(String(slug))),
+  negocioPorId: (id) => leerNegocio(q('SELECT * FROM negocios WHERE id = ?').get(id)),
+  negociosDeUsuario: (usuarioId) => q(`SELECT n.*,
+      (SELECT COUNT(*) FROM calificaciones c WHERE c.negocio_id = n.id) AS calificaciones,
+      (SELECT ROUND(AVG(estrellas), 1) FROM calificaciones c WHERE c.negocio_id = n.id) AS promedio,
+      (SELECT COUNT(*) FROM quejas x WHERE x.negocio_id = n.id AND x.estado = 'pendiente') AS pendientes
+    FROM negocios n WHERE usuario_id = ? ORDER BY n.id`).all(usuarioId).map(leerNegocio),
+  contarNegocios: (usuarioId) => q('SELECT COUNT(*) AS n FROM negocios WHERE usuario_id = ?').get(usuarioId).n,
+  borrarNegocio: (id) => q('DELETE FROM negocios WHERE id = ?').run(id),
+
+  // ----- Calificaciones -----
+  registrarCalificacion(negocioId, estrellas, destino) {
+    const token = crypto.randomBytes(16).toString('hex');
+    q('INSERT INTO calificaciones (negocio_id, estrellas, destino, token) VALUES (?, ?, ?, ?)').run(negocioId, estrellas, destino, token);
+    return token;
+  },
+  calificacionPorToken: (negocioId, token) => q(`SELECT c.*, (SELECT id FROM quejas WHERE calificacion_id = c.id) AS queja_id
+    FROM calificaciones c WHERE c.negocio_id = ? AND c.token = ?`).get(negocioId, String(token || '')),
+  resumen(negocioId) {
+    const r = q(`SELECT COUNT(*) AS total, ROUND(AVG(estrellas), 2) AS promedio,
+      SUM(destino = 'google') AS google FROM calificaciones WHERE negocio_id = ?`).get(negocioId);
+    const dist = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    q('SELECT estrellas, COUNT(*) AS n FROM calificaciones WHERE negocio_id = ? GROUP BY estrellas').all(negocioId)
+      .forEach((f) => (dist[f.estrellas] = f.n));
+    const qj = q(`SELECT COUNT(*) AS total, SUM(estado = 'pendiente') AS pendientes, SUM(urgente = 1 AND estado = 'pendiente') AS urgentes
+      FROM quejas WHERE negocio_id = ?`).get(negocioId);
+    return { total: r.total, promedio: r.promedio || 0, google: r.google || 0, dist,
+      quejas: qj.total, pendientes: qj.pendientes || 0, urgentes: qj.urgentes || 0 };
+  },
+
+  // ----- Quejas -----
+  crearQueja({ negocioId, calificacionId, estrellas, tipo, datos, urgente, foto }) {
+    return Number(q(`INSERT INTO quejas (negocio_id, calificacion_id, estrellas, tipo, nombre, correo, telefono, urgente, foto, datos)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(negocioId, calificacionId, estrellas, tipo, datos.nombre || null,
+      datos.correo || null, datos.telefono || null, urgente ? 1 : 0, foto || null, JSON.stringify(datos)).lastInsertRowid);
+  },
+  marcarAlerta: (id) => q('UPDATE quejas SET alerta_enviada = 1, alerta_error = NULL WHERE id = ?').run(id),
+  errorAlerta: (id, msg) => q('UPDATE quejas SET alerta_error = ? WHERE id = ?').run(String(msg).slice(0, 300), id),
+  listarQuejas: (negocioId, limite = 500) => q('SELECT * FROM quejas WHERE negocio_id = ? ORDER BY id DESC LIMIT ?')
+    .all(negocioId, limite).map(leerQueja),
+  quejaPorId: (id) => leerQueja(q('SELECT * FROM quejas WHERE id = ?').get(id)),
+  cambiarEstadoQueja: (id, estado) => q('UPDATE quejas SET estado = ? WHERE id = ?').run(estado, id),
+
+  slugify,
+  cerrar: () => db.close(),
+};

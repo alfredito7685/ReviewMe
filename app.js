@@ -1,0 +1,33 @@
+const express = require('express');
+const path = require('path');
+const config = require('./config');
+const { cargarSesion } = require('./lib/auth');
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // Railway y otros hostings van detrás de un proxy
+
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' });
+  next();
+});
+app.use(express.urlencoded({ extended: false, limit: '50kb' }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: config.produccion ? '1d' : 0 }));
+// Logos y banners. El sandbox evita que un SVG con código haga algo si lo abren directo.
+app.use('/uploads', express.static(config.uploadsDir, {
+  maxAge: '7d', setHeaders: (res) => res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+}));
+app.use(cargarSesion);
+
+app.get('/salud', (req, res) => res.send('ok'));
+app.use('/', require('./routes/publico'));
+app.use('/', require('./routes/cuenta'));
+app.use('/panel', require('./routes/panel'));
+
+app.use((req, res) => res.status(404).send('No encontrado'));
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).send('Algo salió mal. Intenta de nuevo.');
+});
+
+module.exports = app;

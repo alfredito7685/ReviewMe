@@ -1,0 +1,191 @@
+// Panel del dueño: /panel
+const express = require('express');
+const path = require('path');
+const QRCode = require('qrcode');
+const db = require('../db');
+const config = require('../config');
+const views = require('../views/panel');
+const { requiereLogin, verificarCsrf, verificarPassword, hashPassword } = require('../lib/auth');
+const { conArchivos, archivo, borrar, borrarSubidos } = require('../lib/uploads');
+const { CORREO_RE, resumenTexto } = require('../lib/encuesta');
+const mailer = require('../mailer');
+
+const router = express.Router();
+router.use(requiereLogin);
+
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
+const GOOGLE_HOST_RE = /(^|\.)google\.[a-z.]+$|^g\.page$|^(maps\.app\.)?goo\.gl$|^g\.co$/i;
+const COLORES = { color_principal: '#2563eb', color_secundario: '#f97316', color_fondo: '#d6d3d1', color_tarjeta: '#ffffff', color_estrellas: '#f4f4f5' };
+
+function validarNegocio(b) {
+  const e = [];
+  const d = {
+    nombre: String(b.nombre || '').trim().slice(0, 80),
+    correo: String(b.correo || '').trim().toLowerCase().slice(0, 150),
+    google_url: String(b.google_url || '').trim().slice(0, 500),
+    tipo_encuesta: b.tipo_encuesta === 'restaurante' ? 'restaurante' : 'sencilla',
+    sucursales: [...new Set(String(b.sucursales || '').split(/\r?\n/).map((s) => s.trim().slice(0, 100)).filter(Boolean))].slice(0, 50),
+  };
+  for (const [k, def] of Object.entries(COLORES)) d[k] = COLOR_RE.test(b[k] || '') ? b[k].toLowerCase() : def;
+  if (!d.nombre) e.push('Escribe el nombre del negocio.');
+  if (!CORREO_RE.test(d.correo)) e.push('Escribe un correo válido para recibir las quejas.');
+  let url = null;
+  try { url = new URL(d.google_url); } catch {}
+  if (!url || url.protocol !== 'https:' || !GOOGLE_HOST_RE.test(url.hostname)) {
+    e.push('Pega la URL de tu perfil de Google (empieza con https:// y es de google.com, g.page o goo.gl).');
+  }
+  return { errores: e, datos: d };
+}
+
+// Solo deja ver negocios propios
+function propio(req, res, id) {
+  const n = db.negocioPorId(Number(id));
+  if (!n || n.usuario_id !== req.usuario.id) {
+    res.status(404).send('No encontrado');
+    return null;
+  }
+  return n;
+}
+const limitePlan = (u) => (config.planes[u.plan] || config.planes.basico).negocios;
+const urlNegocio = (n) => `${config.baseUrl}/r/${n.slug}`;
+
+router.get('/', (req, res) => res.send(views.inicio(req, db.negociosDeUsuario(req.usuario.id))));
+
+// ----- Crear negocio -----
+router.get('/negocios/nuevo', (req, res) => {
+  if (db.contarNegocios(req.usuario.id) >= limitePlan(req.usuario)) return res.redirect(303, '/panel');
+  res.send(views.formNegocio(req, { nuevo: true }));
+});
+
+router.post('/negocios', conArchivos(['logo', 'banner']), verificarCsrf, (req, res) => {
+  if (db.contarNegocios(req.usuario.id) >= limitePlan(req.usuario)) {
+    borrarSubidos(req);
+    return res.status(403).send(views.formNegocio(req, { nuevo: true, negocio: req.body, errores: ['Llegaste al límite de negocios de tu plan.'] }));
+  }
+  const { errores, datos } = validarNegocio(req.body);
+  if (req.errorArchivo) errores.push(req.errorArchivo);
+  if (errores.length) {
+    borrarSubidos(req);
+    return res.status(400).send(views.formNegocio(req, { nuevo: true, negocio: { ...req.body, sucursales: datos.sucursales }, errores }));
+  }
+  datos.logo = archivo(req, 'logo');
+  datos.banner = archivo(req, 'banner');
+  const id = db.crearNegocio(req.usuario.id, datos);
+  res.redirect(303, `/panel/negocios/${id}?creado=1`);
+});
+
+// ----- Ver negocio -----
+router.get('/negocios/:id', async (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (!n) return;
+  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
+  res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, creado: req.query.creado === '1' }));
+});
+
+// Manda un correo de prueba al negocio y muestra el resultado (para revisar la configuración SMTP)
+router.post('/negocios/:id/probar-correo', verificarCsrf, async (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (!n) return;
+  let prueba;
+  try {
+    const enviado = await mailer.enviar({
+      to: n.correo,
+      subject: `Correo de prueba · ${n.nombre}`,
+      text: `Si lees esto, las alertas de quejas de ${n.nombre} sí te van a llegar.\n\nPanel: ${config.baseUrl}/panel/negocios/${n.id}`,
+    });
+    prueba = enviado
+      ? { ok: true, msg: `Correo de prueba enviado a ${n.correo}. Si no lo ves en unos minutos, revisa la carpeta de spam.` }
+      : { ok: false, msg: 'No se envió: falta configurar el correo (RESEND_API_KEY, o SMTP_HOST, SMTP_USER y SMTP_PASS) en las variables o el .env y reiniciar.' };
+  } catch (err) {
+    prueba = { ok: false, msg: `El servidor de correo respondió con un error: ${err.message}` };
+  }
+  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
+  res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, prueba }));
+});
+
+router.get('/negocios/:id/qr.png', async (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (!n) return;
+  res.type('png').attachment(`qr-${n.slug}.png`).send(await QRCode.toBuffer(urlNegocio(n), { width: 1024, margin: 2 }));
+});
+
+router.get('/negocios/:id/quejas.csv', (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (!n) return;
+  const cel = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lineas = [['fecha_utc', 'estrellas', 'estado', 'urgente', 'nombre', 'correo', 'telefono', 'detalle'].join(',')];
+  db.listarQuejas(n.id, 100000).forEach((q) => lineas.push([q.creada_en, q.estrellas, q.estado, q.urgente ? 'sí' : 'no', q.nombre, q.correo,
+    q.telefono, resumenTexto(q).map(([k, v]) => `${k}: ${v}`).join(' | ')].map(cel).join(',')));
+  res.type('text/csv; charset=utf-8').attachment(`quejas-${n.slug}.csv`).send('﻿' + lineas.join('\n'));
+});
+
+// ----- Editar negocio -----
+router.get('/negocios/:id/editar', (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (n) res.send(views.formNegocio(req, { negocio: n }));
+});
+
+router.post('/negocios/:id', conArchivos(['logo', 'banner']), verificarCsrf, (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (!n) return borrarSubidos(req);
+  const { errores, datos } = validarNegocio(req.body);
+  if (req.errorArchivo) errores.push(req.errorArchivo);
+  if (errores.length) {
+    borrarSubidos(req);
+    return res.status(400).send(views.formNegocio(req, { negocio: { ...n, ...req.body, sucursales: datos.sucursales }, errores }));
+  }
+  for (const campo of ['logo', 'banner']) {
+    const nuevo = archivo(req, campo);
+    if (nuevo) {
+      borrar(n[campo]);
+      datos[campo] = nuevo;
+    }
+  }
+  db.actualizarNegocio(n.id, datos);
+  res.redirect(303, `/panel/negocios/${n.id}`);
+});
+
+// ----- Quejas -----
+function quejaPropia(req, res) {
+  const q = db.quejaPorId(Number(req.params.id));
+  const n = q && db.negocioPorId(q.negocio_id);
+  if (!n || n.usuario_id !== req.usuario.id) {
+    res.status(404).send('No encontrado');
+    return [];
+  }
+  return [q, n];
+}
+
+router.get('/quejas/:id', (req, res) => {
+  const [q, n] = quejaPropia(req, res);
+  if (q) res.send(views.queja(req, n, q));
+});
+
+router.get('/quejas/:id/foto', (req, res) => {
+  const [q] = quejaPropia(req, res);
+  if (!q) return;
+  if (!q.foto) return res.status(404).send('Sin foto');
+  res.set('Cache-Control', 'private, max-age=3600').sendFile(path.join(config.privadoDir, path.basename(q.foto)));
+});
+
+router.post('/quejas/:id/estado', verificarCsrf, (req, res) => {
+  const [q] = quejaPropia(req, res);
+  if (!q) return;
+  db.cambiarEstadoQueja(q.id, req.body.estado === 'atendida' ? 'atendida' : 'pendiente');
+  res.redirect(303, `/panel/quejas/${q.id}`);
+});
+
+// ----- Mi cuenta -----
+router.get('/cuenta', (req, res) => res.send(views.cuenta(req, {})));
+
+router.post('/cuenta', verificarCsrf, (req, res) => {
+  const { actual = '', nueva = '' } = req.body;
+  const errores = [];
+  if (!verificarPassword(actual, req.usuario.pass_hash)) errores.push('La contraseña actual no es correcta.');
+  if (String(nueva).length < 8) errores.push('La contraseña nueva debe tener al menos 8 caracteres.');
+  if (errores.length) return res.status(400).send(views.cuenta(req, { errores }));
+  db.cambiarPassword(req.usuario.id, hashPassword(nueva));
+  res.redirect(303, '/entrar');
+});
+
+module.exports = router;
