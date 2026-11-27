@@ -10,7 +10,7 @@ function marca(n) {
 }
 const logoImg = (n, clase = 'logo') =>
   `<div class="${clase}">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="${esc(n.nombre)}">` : ICONO_NEGOCIO}</div>`;
-const pie = '<p class="powered">Con la tecnología de <b>ReviewMe</b></p>';
+const pie = `<p class="powered">Con la tecnología de <b>${esc(config.marca.completa)}</b></p>`;
 const volver = (n) => `<a class="volver" href="/r/${esc(n.slug)}">← Volver al inicio</a>`;
 const trampa = '<input class="trampa" name="sitio_web" tabindex="-1" autocomplete="off" aria-hidden="true">';
 
@@ -228,7 +228,7 @@ function privacidad() {
   return documento({ titulo: 'Aviso de privacidad', css: 'embudo.css', cuerpo: `
 <main class="embudo angosto"><article class="hoja tarjeta legal-doc">
 <h1>Aviso de privacidad</h1>
-<p><b>${esc(p.responsable)}</b>, con domicilio en ${esc(p.domicilio)}, es responsable del tratamiento de los datos personales que nos compartes al dejar tu opinión sobre un negocio que usa ReviewMe.</p>
+<p><b>${esc(p.responsable)}</b>, con domicilio en ${esc(p.domicilio)}, es responsable del tratamiento de los datos personales que nos compartes al dejar tu opinión sobre un negocio que usa ${esc(config.marca.completa)}.</p>
 <h2>Qué datos usamos</h2>
 <p>Tu calificación, tus comentarios, tu nombre, correo, teléfono o WhatsApp, los datos de tu visita y, si decides subirla, una foto. Si nos dices que alguien se sintió mal después de comer, también los síntomas y la hora en que comieron; esos son <b>datos personales sensibles</b> y solo los usamos con tu consentimiento expreso.</p>
 <h2>Para qué los usamos</h2>

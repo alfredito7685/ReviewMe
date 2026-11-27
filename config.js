@@ -25,6 +25,12 @@ const config = {
   // Si es "true", cualquiera puede crear cuenta en /registro. Si no, solo el superadmin crea cuentas.
   registroAbierto: process.env.REGISTRO_ABIERTO === 'true',
 
+  // Marca: ReviewMe es el producto y StarTap la empresa ("ReviewMe by StarTap")
+  marca: {
+    producto: process.env.MARCA_PRODUCTO || 'ReviewMe',
+    empresa: process.env.MARCA_EMPRESA || 'StarTap',
+  },
+
   // Suscripciones: fecha de vencimiento por cuenta (el cobro es fuera del sistema)
   suscripcion: {
     diasIniciales: Number(process.env.DIAS_INICIALES) || 30, // días pagados al crear una cuenta
@@ -56,13 +62,13 @@ const config = {
     port: Number(process.env.SMTP_PORT) || 465,
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    from: process.env.SMTP_FROM || process.env.SMTP_USER || 'ReviewMe <avisos@localhost>',
+    from: process.env.SMTP_FROM || process.env.SMTP_USER || 'ReviewMe by StarTap <avisos@localhost>',
   },
 
   // API de Resend (recomendada en Railway: el plan Hobby bloquea SMTP)
   resend: {
     apiKey: process.env.RESEND_API_KEY || '',
-    from: process.env.RESEND_FROM || 'ReviewMe <onboarding@resend.dev>',
+    from: process.env.RESEND_FROM || 'ReviewMe by StarTap <onboarding@resend.dev>',
   },
 
   // Datos del responsable para el aviso de privacidad
@@ -72,5 +78,7 @@ const config = {
     correo: process.env.PRIVACIDAD_CORREO || '[correo de contacto para datos personales]',
   },
 };
+
+config.marca.completa = config.marca.empresa ? `${config.marca.producto} by ${config.marca.empresa}` : config.marca.producto;
 
 module.exports = config;
