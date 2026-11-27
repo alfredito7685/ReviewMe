@@ -11,8 +11,16 @@ const { conArchivos, archivo, borrar, borrarSubidos } = require('../lib/uploads'
 const { CORREO_RE, resumenTexto } = require('../lib/encuesta');
 const mailer = require('../mailer');
 
+const suscripcion = require('../lib/suscripcion');
+
 const router = express.Router();
 router.use(requiereLogin);
+// Suscripción: si está suspendida, el panel solo muestra el aviso para pagar
+router.use((req, res, next) => {
+  req.suscripcion = suscripcion.estado(req.usuario);
+  if (req.suscripcion.estado === 'suspendida') return res.status(402).send(views.suspendida(req, req.suscripcion, suscripcion.contacto()));
+  next();
+});
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const GOOGLE_HOST_RE = /(^|\.)google\.[a-z.]+$|^g\.page$|^(maps\.app\.)?goo\.gl$|^g\.co$/i;

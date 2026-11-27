@@ -7,6 +7,7 @@ const { conArchivos, archivo, borrarSubidos } = require('../lib/uploads');
 const { validarSencilla, validarRestaurante } = require('../lib/encuesta');
 const { enviarAlertaQueja } = require('../mailer');
 const { limite } = require('../lib/auth');
+const suscripcion = require('../lib/suscripcion');
 
 const router = express.Router();
 
@@ -15,6 +16,11 @@ function cargarNegocio(req, res, next) {
   if (!n) {
     borrarSubidos(req);
     return res.status(404).send(views.noEncontrado());
+  }
+  // Si la cuenta del dueño está suspendida por falta de pago: aviso neutral, sin mencionar pagos
+  if (suscripcion.suspendida(db.usuarioPorId(n.usuario_id))) {
+    borrarSubidos(req);
+    return res.status(503).send(views.noDisponible(n));
   }
   req.negocio = n;
   next();

@@ -1,0 +1,161 @@
+// Suscripciones: vencimiento, gracia, suspensión automática y reactivación al pagar
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const path = require('path');
+const fs = require('fs');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reviewme-sus-'));
+Object.assign(process.env, {
+  DATA_DIR: tmp, DB_PATH: '', BASE_URL: 'http://localhost', SUPERADMIN_EMAIL: 'admin@reviewme.mx', DOMINIO_NEGOCIOS: '',
+  SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', RESEND_API_KEY: '', DIAS_GRACIA: '3', CONTACTO_PAGOS: 'WhatsApp 614 000 0000',
+});
+
+const app = require('../app');
+const db = require('../db');
+const { hashPassword } = require('../lib/auth');
+const s = require('../lib/suscripcion');
+
+let server, base, cliente, slug;
+const hoy = s.hoy();
+
+function sesion() {
+  let cookie = '';
+  const c = async (ruta, opts = {}) => {
+    const r = await fetch(base + ruta, { redirect: 'manual', ...opts, headers: { ...(opts.headers || {}), ...(cookie ? { cookie } : {}) } });
+    const sc = r.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    return r;
+  };
+  c.entrar = (email, password) => c('/entrar', { method: 'POST', body: new URLSearchParams({ email, password }) });
+  c.form = (ruta, campos) => c(ruta, { method: 'POST', body: new URLSearchParams(campos) });
+  return c;
+}
+const admin = sesion();
+const dueno = sesion();
+
+before(async () => {
+  server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://localhost:${server.address().port}`;
+  db.crearUsuario({ nombre: 'Admin', email: 'admin@reviewme.mx', passHash: hashPassword('admin-segura-1'), plan: 'agencias' });
+  cliente = db.crearUsuario({ nombre: 'Carlos', email: 'carlos@ejemplo.com', passHash: hashPassword('carlos-seguro-1'), pagadoHasta: s.sumarDias(hoy, 20) });
+  const id = db.crearNegocio(cliente, { nombre: 'Tacos Carlos', correo: 'carlos@ejemplo.com', google_url: 'https://g.page/r/X/review' });
+  slug = db.negocioPorId(id).slug;
+  assert.strictEqual((await admin.entrar('admin@reviewme.mx', 'admin-segura-1')).status, 303);
+  assert.strictEqual((await dueno.entrar('carlos@ejemplo.com', 'carlos-seguro-1')).status, 303);
+});
+after(() => { server.close(); db.cerrar(); });
+
+const fijar = (dias) => db.fijarPagadoHasta(cliente, s.sumarDias(hoy, dias));
+const csrfDe = async (c, ruta) => (await (await c(ruta)).text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
+
+test('sumar meses no se brinca al mes siguiente', () => {
+  assert.strictEqual(s.sumarMeses('2026-01-31', 1), '2026-02-28');
+  assert.strictEqual(s.sumarMeses('2028-01-31', 1), '2028-02-29');
+  assert.strictEqual(s.sumarMeses('2026-12-15', 1), '2027-01-15');
+});
+
+test('estados: activa, por vencer, gracia y suspendida', () => {
+  const u = (dias) => ({ email: 'x@y.com', pagado_hasta: s.sumarDias(hoy, dias) });
+  assert.strictEqual(s.estado(u(10)).estado, 'activa');
+  assert.strictEqual(s.estado(u(3)).estado, 'por_vencer');
+  assert.strictEqual(s.estado(u(0)).estado, 'por_vencer');
+  assert.strictEqual(s.estado(u(-1)).estado, 'gracia');
+  assert.strictEqual(s.estado(u(-3)).estado, 'gracia');
+  assert.strictEqual(s.estado(u(-4)).estado, 'suspendida');
+  assert.strictEqual(s.estado({ email: 'x@y.com', pagado_hasta: null }).estado, 'sin_vencimiento');
+  assert.strictEqual(s.estado({ email: 'admin@reviewme.mx', pagado_hasta: s.sumarDias(hoy, -100) }).estado, 'sin_vencimiento');
+});
+
+test('al corriente: el panel y el link funcionan sin avisos', async () => {
+  fijar(20);
+  const panel = await dueno('/panel');
+  assert.strictEqual(panel.status, 200);
+  assert.doesNotMatch(await panel.text(), /vence|suspend/i);
+  assert.strictEqual((await fetch(`${base}/r/${slug}`)).status, 200);
+});
+
+test('por vencer y en gracia: el panel avisa, pero todo sigue funcionando', async () => {
+  fijar(2);
+  assert.match(await (await dueno('/panel')).text(), /Tu suscripción vence en <b>2 días<\/b>/);
+  fijar(-1);
+  const t = await (await dueno('/panel')).text();
+  assert.match(t, /Tu suscripción venció el/);
+  assert.match(t, /se suspende el/);
+  assert.strictEqual((await fetch(`${base}/r/${slug}`)).status, 200);
+});
+
+test('suspendida: el panel se bloquea y el link/QR muestra "no disponible" sin mencionar pagos', async () => {
+  fijar(-10);
+  const panel = await dueno('/panel');
+  assert.strictEqual(panel.status, 402);
+  const tp = await panel.text();
+  assert.match(tp, /Tu cuenta está suspendida/);
+  assert.match(tp, /WhatsApp 614 000 0000/);
+  assert.strictEqual((await dueno('/panel/negocios/nuevo')).status, 402);
+
+  const pub = await fetch(`${base}/r/${slug}`);
+  assert.strictEqual(pub.status, 503);
+  const tpub = await pub.text();
+  assert.match(tpub, /No disponible por el momento/);
+  assert.doesNotMatch(tpub, /pago|suscrip/i);
+  // Tampoco se pueden mandar calificaciones
+  const r = await fetch(`${base}/r/${slug}`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ estrellas: '5' }) });
+  assert.strictEqual(r.status, 503);
+});
+
+test('el superadmin ve el estado y con "+1 mes" la cuenta se reactiva al instante', async () => {
+  fijar(-10);
+  const lista = await (await admin('/admin')).text();
+  assert.match(lista, /Suspendida/);
+  const csrf = await csrfDe(admin, '/admin');
+  const r = await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: csrf });
+  assert.strictEqual(r.status, 200);
+  const esperado = s.sumarMeses(hoy, 1); // estaba suspendida: cuenta desde hoy
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, esperado);
+  assert.strictEqual((await dueno('/panel')).status, 200);
+  assert.strictEqual((await fetch(`${base}/r/${slug}`)).status, 200);
+});
+
+test('si paga estando al corriente, el mes se suma desde su vencimiento (no pierde días)', async () => {
+  fijar(10);
+  const csrf = await csrfDe(admin, '/admin');
+  await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: csrf });
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarMeses(s.sumarDias(hoy, 10), 1));
+});
+
+test('fijar fecha a mano o dejarla sin vencimiento', async () => {
+  let csrf = await csrfDe(admin, '/admin');
+  await admin.form(`/admin/usuarios/${cliente}/vence`, { _csrf: csrf, pagado_hasta: '2030-05-01' });
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, '2030-05-01');
+  csrf = await csrfDe(admin, '/admin');
+  await admin.form(`/admin/usuarios/${cliente}/vence`, { _csrf: csrf, pagado_hasta: '' });
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, null);
+});
+
+test('un dueño no puede registrarse pagos a sí mismo', async () => {
+  fijar(-10);
+  const r = await dueno.form(`/admin/usuarios/${cliente}/pago`, { _csrf: 'x' });
+  assert.notStrictEqual(r.status, 200);
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarDias(hoy, -10));
+});
+
+test('avisos por correo: uno cuando está por vencer y otro (al dueño y a ti) al suspenderse, sin repetir', async () => {
+  const enviados = [];
+  const mailer = { enviar: async (c) => { enviados.push(c); return true; } };
+  fijar(3);
+  await s.revisarAvisos(mailer);
+  await s.revisarAvisos(mailer);
+  assert.strictEqual(enviados.length, 1);
+  assert.strictEqual(enviados[0].to, 'carlos@ejemplo.com');
+  assert.match(enviados[0].subject, /vence el/);
+  assert.match(enviados[0].text, /WhatsApp 614 000 0000/);
+
+  fijar(-10);
+  await s.revisarAvisos(mailer);
+  await s.revisarAvisos(mailer);
+  assert.strictEqual(enviados.length, 3);
+  assert.deepStrictEqual(enviados.slice(1).map((e) => e.to), ['carlos@ejemplo.com', 'admin@reviewme.mx']);
+  assert.match(enviados[1].subject, /suspendida/);
+});

@@ -78,6 +78,11 @@ db.exec(`
 // Migraciones sencillas para bases creadas con versiones anteriores
 const columnas = db.prepare('PRAGMA table_info(quejas)').all().map((c) => c.name);
 if (!columnas.includes('alerta_error')) db.exec('ALTER TABLE quejas ADD COLUMN alerta_error TEXT');
+const colUsuarios = db.prepare('PRAGMA table_info(usuarios)').all().map((c) => c.name);
+// pagado_hasta: último día pagado (AAAA-MM-DD). NULL = sin vencimiento.
+for (const col of ['pagado_hasta', 'aviso_vence', 'aviso_suspension']) {
+  if (!colUsuarios.includes(col)) db.exec(`ALTER TABLE usuarios ADD COLUMN ${col} TEXT`);
+}
 
 const q = (sql) => db.prepare(sql);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -100,10 +105,14 @@ const COLUMNAS_NEGOCIO = ['nombre', 'correo', 'google_url', 'logo', 'banner', 'c
 
 module.exports = {
   // ----- Usuarios -----
-  crearUsuario({ nombre, email, passHash, plan = 'basico' }) {
-    return Number(q('INSERT INTO usuarios (nombre, email, pass_hash, plan) VALUES (?, ?, ?, ?)')
-      .run(nombre, email.toLowerCase(), passHash, plan).lastInsertRowid);
+  crearUsuario({ nombre, email, passHash, plan = 'basico', pagadoHasta = null }) {
+    return Number(q('INSERT INTO usuarios (nombre, email, pass_hash, plan, pagado_hasta) VALUES (?, ?, ?, ?, ?)')
+      .run(nombre, email.toLowerCase(), passHash, plan, pagadoHasta).lastInsertRowid);
   },
+  // Suscripción: último día pagado (o null = sin vencimiento). Al cambiarla se reinician los avisos.
+  fijarPagadoHasta: (id, fecha) => q('UPDATE usuarios SET pagado_hasta = ?, aviso_vence = NULL, aviso_suspension = NULL WHERE id = ?').run(fecha, id),
+  marcarAviso: (id, tipo, valor) => q(`UPDATE usuarios SET ${tipo === 'vence' ? 'aviso_vence' : 'aviso_suspension'} = ? WHERE id = ?`).run(valor, id),
+  usuariosConVencimiento: () => q('SELECT * FROM usuarios WHERE pagado_hasta IS NOT NULL').all(),
   usuarioPorEmail: (email) => q('SELECT * FROM usuarios WHERE email = ?').get(String(email).toLowerCase()),
   usuarioPorId: (id) => q('SELECT * FROM usuarios WHERE id = ?').get(id),
   contarUsuarios: () => q('SELECT COUNT(*) AS n FROM usuarios').get().n,

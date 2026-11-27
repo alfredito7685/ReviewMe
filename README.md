@@ -53,6 +53,15 @@ npm test
 
 **Respaldos:** todo está en el volumen `/data`. Descarga una copia de vez en cuando (Railway tiene respaldos de volumen en **Settings → Backups**).
 
+## Suscripciones (vencimiento automático)
+
+- Cada cuenta de cliente tiene **"Pagado hasta"** (último día pagado). Al crearla en `/admin` se propone hoy + `DIAS_INICIALES` (30).
+- Cuando te paguen, en `/admin` dale **"+1 mes"**: si estaba al corriente se suma desde su vencimiento; si ya estaba suspendida, desde hoy. También puedes fijar una fecha a mano o dejarla vacía (sin vencimiento).
+- **5 días antes** de vencer: aviso en su panel y un correo al dueño.
+- **Al vencer:** `DIAS_GRACIA` días (3) de gracia con aviso en rojo; todo sigue funcionando.
+- **Después:** se suspende sola. El panel muestra "Tu cuenta está suspendida" con tu contacto (`CONTACTO_PAGOS`), y el link/QR de sus negocios muestra "No disponible por el momento" (sin mencionar pagos). Te llega un correo a ti y otro al dueño.
+- **Nada se borra:** al registrar el pago se reactiva al instante. Tu cuenta de superadmin nunca vence.
+
 ## Seguridad del inicio de sesión (fuerza bruta)
 
 - **Por cuenta:** 5 contraseñas malas seguidas bloquean esa cuenta 15 minutos; cada bloqueo nuevo dura el doble (máximo 24 h). Mientras está bloqueada, ni la contraseña correcta entra.

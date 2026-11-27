@@ -18,7 +18,33 @@ function layout(req, titulo, cuerpo, scripts = []) {
     <form method="post" action="/salir">${csrf(req)}<button class="link">Salir</button></form>
   </nav>` : ''}
 </header>
-<main class="contenido">${cuerpo}</main>` });
+<main class="contenido">${avisoSuscripcion(req)}${cuerpo}</main>` });
+}
+
+// Aviso arriba del panel cuando la suscripción está por vencer o en días de gracia
+function avisoSuscripcion(req) {
+  const e = req?.suscripcion;
+  if (!e) return '';
+  if (e.estado === 'por_vencer') {
+    return `<div class="aviso-pago">Tu suscripción vence ${e.dias === 0 ? '<b>hoy</b>' : `en <b>${e.dias} día${e.dias === 1 ? '' : 's'}</b>`} (${esc(fechaCorta(e.vence))}). Realiza tu pago para que tu link y tu QR sigan funcionando.</div>`;
+  }
+  if (e.estado === 'gracia') {
+    return `<div class="error"><b>Tu suscripción venció el ${esc(fechaCorta(e.vence))}.</b> Si no se registra tu pago, tu cuenta se suspende el ${esc(fechaCorta(e.suspendeEl))} y tu link y tu QR dejarán de funcionar.</div>`;
+  }
+  return '';
+}
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaCorta = (f) => { const [y, m, d] = String(f).split('-').map(Number); return `${d} ${MESES[m - 1]} ${y}`; };
+
+function suspendida(req, e, contacto) {
+  return layout(req, 'Cuenta suspendida', `
+<section class="angosto centro">
+  <h1>Tu cuenta está suspendida</h1>
+  <p>Tu suscripción venció el <b>${esc(fechaCorta(e.vence))}</b>. Mientras tanto, el link y el código QR de tus negocios muestran "no disponible".</p>
+  <p>Tus negocios, calificaciones y quejas <b>están guardados</b>. En cuanto se registre tu pago, todo vuelve a funcionar al instante.</p>
+  <p class="tarjeta">Para pagar o reactivar tu cuenta: <b>${esc(contacto)}</b></p>
+</section>`);
 }
 
 const errores = (lista) => (lista?.length ? `<div class="error"><ul>${lista.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : '');
@@ -238,6 +264,14 @@ function queja(req, n, q) {
 }
 
 // ---------- Superadmin ----------
+const ESTADOS = {
+  sin_vencimiento: ['Sin vencimiento', 'pill'],
+  activa: ['Activa', 'pill ok'],
+  por_vencer: ['Por vencer', 'pill aviso'],
+  gracia: ['Vencida (gracia)', 'pill alerta'],
+  suspendida: ['Suspendida', 'pill alerta'],
+};
+
 function admin(req, usuarios, { errores: e = [], ok } = {}) {
   const opcionesPlan = (actual) => Object.entries(config.planes)
     .map(([k, p]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${esc(p.nombre)} (${limiteTxt(p.negocios)})</option>`).join('');
@@ -251,15 +285,26 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
   <label>Correo<input type="email" name="email" required maxlength="150"></label>
   <label>Contraseña temporal (mínimo 8)<input name="password" required minlength="8"></label>
   <label>Plan<select name="plan">${opcionesPlan('basico')}</select></label>
+  <label>Pagado hasta<input type="date" name="pagado_hasta" value="${esc(req.fechaInicialPago || '')}">
+    <small>Último día pagado. Déjalo vacío para que no venza.</small></label>
   <button class="primario">Crear cuenta</button>
 </form>
 <div class="tarjeta"><h2>Planes</h2>${Object.values(config.planes).map((p) => `<p><b>${esc(p.nombre)}</b>: ${limiteTxt(p.negocios)} negocio(s)</p>`).join('')}
-<p class="nota">El cobro se hace fuera del sistema; aquí solo cambias el plan de cada cuenta.</p></div>
+<p class="nota">El cobro se hace fuera del sistema. Cuando un cliente te pague, dale <b>«+1 mes»</b>. Si llega su fecha sin pago,
+tiene ${config.suscripcion.diasGracia} día(s) de gracia y luego su cuenta se suspende sola (su link y su QR muestran "no disponible").
+Nada se borra: al registrar el pago se reactiva al instante.</p></div>
 </div>
 <section class="tarjeta"><div class="tabla"><table class="stack">
-<thead><tr><th>Cliente</th><th>Correo</th><th>Negocios</th><th>Alta</th><th>Plan</th></tr></thead>
-<tbody>${usuarios.map((u) => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.email)}</td><td>${u.negocios}</td><td>${fecha(u.creado_en, false)}</td>
-<td><form class="en-linea" method="post" action="/admin/usuarios/${u.id}/plan">${csrf(req)}<select name="plan">${opcionesPlan(u.plan)}</select><button class="secundario">Guardar</button></form></td></tr>`).join('')}</tbody>
+<thead><tr><th>Cliente</th><th>Correo</th><th>Negocios</th><th>Plan</th><th>Suscripción</th><th>Pago</th></tr></thead>
+<tbody>${usuarios.map((u) => {
+    const [txt, cls] = ESTADOS[u.suscripcion.estado];
+    const esAdmin = u.email === config.superadminEmail;
+    return `<tr><td>${esc(u.nombre)}<br><small>Alta: ${fecha(u.creado_en, false)}</small></td><td>${esc(u.email)}</td><td>${u.negocios}</td>
+<td><form class="en-linea" method="post" action="/admin/usuarios/${u.id}/plan">${csrf(req)}<select name="plan">${opcionesPlan(u.plan)}</select><button class="secundario">Guardar</button></form></td>
+<td><span class="${cls}">${txt}</span>${u.pagado_hasta ? `<br><small>Pagado hasta ${esc(fechaCorta(u.pagado_hasta))}</small>` : ''}</td>
+<td>${esAdmin ? '<small>Tu cuenta no vence</small>' : `<form class="en-linea" method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}<button class="primario">+1 mes</button></form>
+<form class="en-linea" method="post" action="/admin/usuarios/${u.id}/vence">${csrf(req)}<input type="date" name="pagado_hasta" value="${esc(u.pagado_hasta || '')}" aria-label="Pagado hasta"><button class="secundario">Fijar fecha</button></form>`}</td></tr>`;
+  }).join('')}</tbody>
 </table></div></section>`);
 }
 
@@ -273,4 +318,4 @@ function portada(req) {
 </section>`);
 }
 
-module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, admin, portada };
+module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, admin, portada, suspendida };

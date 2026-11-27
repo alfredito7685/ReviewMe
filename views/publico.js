@@ -215,6 +215,14 @@ function noEncontrado() {
 <p class="sub">Revisa que esté bien escrito o pídele al negocio su link de opinión.</p></div></div></main>` });
 }
 
+// Cuando la cuenta del negocio está suspendida (sin mencionar pagos)
+function noDisponible(n) {
+  return pagina(n, 'No disponible', `
+<main class="embudo angosto"><div class="hoja">${logoImg(n)}<div class="tarjeta centro">
+<h1>No disponible por el momento</h1>
+<p class="sub">Este servicio no está disponible en este momento. Gracias por tu visita.</p></div></div></main>`);
+}
+
 function privacidad() {
   const p = config.privacidad;
   return documento({ titulo: 'Aviso de privacidad', css: 'embudo.css', cuerpo: `
@@ -234,4 +242,4 @@ function privacidad() {
 </article></main>` });
 }
 
-module.exports = { estrellas, sencilla, restaurante, gracias, noEncontrado, privacidad };
+module.exports = { estrellas, sencilla, restaurante, gracias, noEncontrado, noDisponible, privacidad };

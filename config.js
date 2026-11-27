@@ -25,6 +25,14 @@ const config = {
   // Si es "true", cualquiera puede crear cuenta en /registro. Si no, solo el superadmin crea cuentas.
   registroAbierto: process.env.REGISTRO_ABIERTO === 'true',
 
+  // Suscripciones: fecha de vencimiento por cuenta (el cobro es fuera del sistema)
+  suscripcion: {
+    diasIniciales: Number(process.env.DIAS_INICIALES) || 30, // días pagados al crear una cuenta
+    diasGracia: process.env.DIAS_GRACIA !== undefined && process.env.DIAS_GRACIA !== '' ? Number(process.env.DIAS_GRACIA) : 3,
+    diasAviso: 5, // se avisa al dueño estos días antes de que venza
+    contacto: process.env.CONTACTO_PAGOS || '', // cómo pagar/contactarte (WhatsApp, correo...). Vacío = SUPERADMIN_EMAIL
+  },
+
   // Protección contra fuerza bruta en el inicio de sesión
   fuerzaBruta: {
     fallosCuenta: Number(process.env.FB_FALLOS_CUENTA) || 5, // fallos seguidos antes de bloquear una cuenta
