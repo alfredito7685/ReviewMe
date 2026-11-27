@@ -3,7 +3,7 @@ const config = require('./config');
 const { smtpListo } = require('./mailer');
 const suscripcion = require('./lib/suscripcion');
 
-app.listen(config.port, () => {
+const server = app.listen(config.port, () => {
   console.log(`ReviewMe listo en el puerto ${config.port}`);
   console.log(`  Panel:  ${config.baseUrl}/entrar`);
   console.log(`  Datos:  ${config.dataDir}`);
@@ -15,3 +15,16 @@ app.listen(config.port, () => {
 const revisar = () => suscripcion.revisarAvisos().catch((e) => console.error('Error revisando suscripciones:', e.message));
 setTimeout(revisar, 30e3);
 setInterval(revisar, 60 * 60e3);
+
+// Apagado limpio: Railway manda SIGTERM al reemplazar el servidor en cada actualización.
+// Se deja de aceptar visitas, se terminan las que están en curso, se cierra la base de datos y se sale con código 0.
+function apagar(senal) {
+  console.log(`${senal} recibido: apagando ReviewMe...`);
+  server.close(() => {
+    try { require('./db').cerrar(); } catch { /* ya estaba cerrada */ }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 8000).unref(); // por si alguna conexión se queda abierta
+}
+process.on('SIGTERM', () => apagar('SIGTERM'));
+process.on('SIGINT', () => apagar('SIGINT'));
