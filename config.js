@@ -8,6 +8,11 @@ const config = {
   // Dirección pública (la que va en los links y QR). En Railway: https://tudominio.com
   baseUrl: (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, ''),
   produccion: process.env.NODE_ENV === 'production',
+  // Dominio para los links de cada negocio como subdominio: xtremechiwas.reviewme.mx
+  // Vacío = links con el formato de siempre: BASE_URL/r/xtremechiwas
+  dominioNegocios: (process.env.DOMINIO_NEGOCIOS || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^\.+|[./]+$/g, ''),
+  // Subdominios que nunca se le dan a un negocio (quedan para el panel y otros usos)
+  subdominiosReservados: ['www', 'panel', 'app', 'admin', 'api', 'mail', 'correo', 'avisos', 'soporte', 'ayuda', 'static', 'cdn', 'blog'],
   zonaHoraria: process.env.ZONA_HORARIA || 'America/Mexico_City',
 
   dataDir,

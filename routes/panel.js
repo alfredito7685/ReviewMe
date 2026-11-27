@@ -47,7 +47,7 @@ function propio(req, res, id) {
   return n;
 }
 const limitePlan = (u) => (config.planes[u.plan] || config.planes.basico).negocios;
-const urlNegocio = (n) => `${config.baseUrl}/r/${n.slug}`;
+const { urlNegocio } = require('../lib/links');
 
 router.get('/', (req, res) => res.send(views.inicio(req, db.negociosDeUsuario(req.usuario.id))));
 

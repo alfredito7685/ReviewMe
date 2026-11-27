@@ -2,6 +2,7 @@ const { esc, fecha, estrellasTexto, documento } = require('./comun');
 const { resumenTexto } = require('../lib/encuesta');
 const config = require('../config');
 const { smtpListo } = require('../mailer');
+const { urlNegocio } = require('../lib/links');
 
 const csrf = (req) => `<input type="hidden" name="_csrf" value="${esc(req.csrf)}">`;
 
@@ -90,7 +91,7 @@ function inicio(req, negocios) {
 ${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
   <a class="tarjeta negocio" href="/panel/negocios/${n.id}">
     <span class="logo-p">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
-    <span><b>${esc(n.nombre)}</b><br><small>${esc(config.baseUrl)}/r/${esc(n.slug)}</small></span>
+    <span><b>${esc(n.nombre)}</b><br><small>${esc(urlNegocio(n))}</small></span>
     <span class="cifras"><span><b>${n.calificaciones}</b> calificaciones</span><span><b>${n.promedio ?? '–'}</b> promedio</span>
     <span class="${n.pendientes ? 'rojo' : ''}"><b>${n.pendientes}</b> quejas pendientes</span></span>
   </a>`).join('')}</div>`
@@ -146,7 +147,7 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
 
 // ---------- Detalle de un negocio ----------
 function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba }) {
-  const link = `${config.baseUrl}/r/${n.slug}`;
+  const link = urlNegocio(n);
   const barras = [5, 4, 3, 2, 1].map((i) => {
     const pct = r.total ? Math.round((r.dist[i] / r.total) * 100) : 0;
     return `<div class="barra"><span>${i} ★</span><div><i class="${i >= config.minEstrellasGoogle ? '' : 'baja'}" style="width:${pct}%"></i></div><span>${r.dist[i]}</span></div>`;

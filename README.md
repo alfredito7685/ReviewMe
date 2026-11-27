@@ -46,6 +46,11 @@ npm test
 5. **Settings → Networking → Custom domain** para conectar tu dominio (te da un registro CNAME para ponerlo en tu proveedor de dominio).
 6. Entra a `https://tu-dominio/registro` y crea la cuenta del superadmin.
 
+**Subdominio por negocio (opcional):** para que cada negocio tenga su link como `xtremechiwas.reviewme.mx`:
+1. En Railway → Settings → Networking → **Custom Domain**, agrega `*.reviewme.mx` (dominio comodín). Te da 2 CNAME y 1 TXT para tu DNS.
+2. Variables: `DOMINIO_NEGOCIOS=reviewme.mx` y `BASE_URL=https://panel.reviewme.mx` (el panel vive en un subdominio reservado).
+3. Los links y QR del panel cambian solos al nuevo formato. Los links viejos `/r/nombre` siguen funcionando.
+
 **Respaldos:** todo está en el volumen `/data`. Descarga una copia de vez en cuando (Railway tiene respaldos de volumen en **Settings → Backups**).
 
 ## Correos

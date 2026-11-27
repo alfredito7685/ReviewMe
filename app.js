@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const config = require('./config');
 const { cargarSesion } = require('./lib/auth');
+const { subdominios } = require('./lib/links');
 
 const app = express();
 app.disable('x-powered-by');
@@ -11,6 +12,7 @@ app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' });
   next();
 });
+app.use(subdominios); // xtremechiwas.reviewme.mx → /r/xtremechiwas
 app.use(express.urlencoded({ extended: false, limit: '50kb' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: config.produccion ? '1d' : 0 }));
 // Logos y banners. El sandbox evita que un SVG con código haga algo si lo abren directo.

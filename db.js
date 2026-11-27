@@ -128,7 +128,7 @@ module.exports = {
   // ----- Negocios -----
   crearNegocio(usuarioId, datos) {
     let base = slugify(datos.nombre), slug = base, i = 2;
-    while (q('SELECT 1 FROM negocios WHERE slug = ?').get(slug)) slug = `${base}-${i++}`;
+    while (config.subdominiosReservados.includes(slug) || q('SELECT 1 FROM negocios WHERE slug = ?').get(slug)) slug = `${base}-${i++}`;
     const cols = COLUMNAS_NEGOCIO.filter((c) => datos[c] !== undefined);
     const vals = cols.map((c) => (c === 'sucursales' ? JSON.stringify(datos[c]) : datos[c]));
     const id = q(`INSERT INTO negocios (usuario_id, slug, ${cols.join(', ')}) VALUES (?, ?, ${cols.map(() => '?').join(', ')})`)
