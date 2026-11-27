@@ -12,6 +12,7 @@ const { CORREO_RE, resumenTexto } = require('../lib/encuesta');
 const mailer = require('../mailer');
 
 const suscripcion = require('../lib/suscripcion');
+const alertas = require('../lib/alertas');
 
 const router = express.Router();
 router.use(requiereLogin);
@@ -89,6 +90,18 @@ router.get('/negocios/:id', async (req, res) => {
   if (!n) return;
   const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
   res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, creado: req.query.creado === '1' }));
+});
+
+// Reenviar todos los avisos de quejas que no se pudieron enviar (al correo actual del negocio)
+router.post('/negocios/:id/reenviar-avisos', verificarCsrf, async (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (!n) return;
+  const r = await alertas.reenviarVarias(db.quejasSinAviso(n.id));
+  const prueba = r.fallidos
+    ? { ok: false, msg: `Se reenviaron ${r.enviados} aviso(s) a ${n.correo}; ${r.fallidos} no se pudieron enviar: ${r.error}` }
+    : { ok: true, msg: `Listo: se reenviaron ${r.enviados} aviso(s) a ${n.correo}.` };
+  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
+  res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, prueba }));
 });
 
 // Manda un correo de prueba al negocio y muestra el resultado (para revisar la configuración SMTP)
@@ -175,6 +188,15 @@ router.get('/quejas/:id/foto', (req, res) => {
   if (!q) return;
   if (!q.foto) return res.status(404).send('Sin foto');
   res.set('Cache-Control', 'private, max-age=3600').sendFile(path.join(config.privadoDir, path.basename(q.foto)));
+});
+
+// Reenviar el aviso de una queja
+router.post('/quejas/:id/reenviar', verificarCsrf, async (req, res) => {
+  const [q, n] = quejaPropia(req, res);
+  if (!q) return;
+  const r = await alertas.enviarAviso(q, n);
+  const aviso = r.ok ? { ok: true, msg: `Aviso reenviado a ${n.correo}.` } : { ok: false, msg: `No se pudo reenviar: ${r.error}` };
+  res.send(views.queja(req, n, db.quejaPorId(q.id), aviso));
 });
 
 router.post('/quejas/:id/estado', verificarCsrf, (req, res) => {

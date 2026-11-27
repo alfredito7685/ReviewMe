@@ -190,7 +190,7 @@ function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba }) {
     return `<tr class="${q.estado === 'pendiente' ? 'pendiente' : ''}">
       <td>${fecha(q.creada_en)}</td>
       <td class="est">${estrellasTexto(q.estrellas)}</td>
-      <td>${esc(q.nombre || q.correo || '')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}</td>
+      <td>${esc(q.nombre || q.correo || '')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}${q.alerta_enviada ? '' : '<br><small class="rojo">Aviso no enviado</small>'}</td>
       <td class="corto">${esc(String(texto || '').slice(0, 120))}</td>
       <td>${q.estado === 'pendiente' ? '<span class="pill">Pendiente</span>' : '<span class="pill ok">Atendida</span>'}</td>
       <td><a href="/panel/quejas/${q.id}">Ver</a></td></tr>`;
@@ -199,6 +199,12 @@ function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba }) {
 ${prueba ? `<div class="${prueba.ok ? 'exito' : 'error'}">${esc(prueba.msg)}</div>` : ''}
 ${!smtpListo ? `<div class="error"><b>Los correos de quejas no se están enviando.</b> Falta configurar el correo en el archivo <code>.env</code> o en las variables del servidor
   (RESEND_API_KEY, o SMTP_HOST, SMTP_USER y SMTP_PASS) y reiniciar. Mientras tanto, las quejas sí se guardan aquí en la bandeja.</div>` : ''}
+${(() => {
+  const sinAviso = quejas.filter((q) => !q.alerta_enviada).length;
+  return sinAviso && smtpListo ? `<div class="aviso-pago fila-aviso"><span><b>${sinAviso} aviso${sinAviso > 1 ? 's' : ''} de queja no se ${sinAviso > 1 ? 'pudieron' : 'pudo'} enviar.</b>
+    Se reintentan solos cada hora, o reenvíalos ya a <b>${esc(n.correo)}</b>.</span>
+    <form method="post" action="/panel/negocios/${n.id}/reenviar-avisos">${csrf(req)}<button class="primario">Reenviar ${sinAviso > 1 ? 'todos' : 'aviso'}</button></form></div>` : '';
+})()}
 ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia tu link y empieza a compartirlo por correo, WhatsApp o con el código QR.</div>' : ''}
 <div class="titulo-fila">
   <div class="con-logo"><span class="logo-p grande">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
@@ -241,7 +247,7 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
 }
 
 // ---------- Detalle de una queja ----------
-function queja(req, n, q) {
+function queja(req, n, q, aviso) {
   const d = q.datos;
   const tel = String(q.telefono || '').replace(/\D/g, '');
   const wa = tel ? `https://wa.me/${tel.length === 10 ? '52' + tel : tel}` : '';
@@ -256,7 +262,9 @@ function queja(req, n, q) {
       <button class="${q.estado === 'pendiente' ? 'primario' : 'secundario'}">${q.estado === 'pendiente' ? 'Marcar como atendida' : 'Regresar a pendiente'}</button>
     </form>
   </div>
-  <p class="nota">Correo al dueño: ${q.alerta_enviada ? '<b>enviado</b>' : `<b class="rojo">no enviado</b>${q.alerta_error ? ` · ${esc(q.alerta_error)}` : ''}`}</p>
+  ${aviso ? `<div class="${aviso.ok ? 'exito' : 'error'}">${esc(aviso.msg)}</div>` : ''}
+  <div class="nota fila-aviso"><span>Correo al dueño: ${q.alerta_enviada ? '<b>enviado</b>' : `<b class="rojo">no enviado</b>${q.alerta_error ? ` · ${esc(q.alerta_error)}` : ''}`}</span>
+    <form method="post" action="/panel/quejas/${q.id}/reenviar">${csrf(req)}<button class="secundario">${q.alerta_enviada ? 'Enviar de nuevo' : 'Reenviar aviso'}</button></form></div>
   ${q.urgente ? '<div class="error">Este cliente dice que alguien se sintió mal después de comer. Contáctalo hoy mismo.</div>' : ''}
   <div class="contacto">
     ${q.correo ? `<a class="secundario" href="mailto:${esc(q.correo)}">Correo: ${esc(q.correo)}</a>` : ''}

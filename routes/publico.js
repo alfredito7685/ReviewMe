@@ -5,7 +5,7 @@ const config = require('../config');
 const views = require('../views/publico');
 const { conArchivos, archivo, borrarSubidos } = require('../lib/uploads');
 const { validarSencilla, validarRestaurante } = require('../lib/encuesta');
-const { enviarAlertaQueja } = require('../mailer');
+const { enviarAviso } = require('../lib/alertas');
 const { limite } = require('../lib/auth');
 const suscripcion = require('../lib/suscripcion');
 
@@ -96,13 +96,10 @@ router.post('/r/:slug/opinion', limite('queja', 10, 10 * 60e3), conArchivos(['fo
   const urgente = restaurante && r.datos.sintio === 'Sí';
   const id = db.crearQueja({ negocioId: n.id, calificacionId: c.id, estrellas: c.estrellas, tipo: n.tipo_encuesta, datos: r.datos, urgente, foto });
 
-  // El correo sale en segundo plano para que el cliente no espere
-  enviarAlertaQueja(n, db.quejaPorId(id))
-    .then((enviado) => (enviado ? db.marcarAlerta(id) : db.errorAlerta(id, 'El correo (SMTP o Resend) no está configurado en el .env.')))
-    .catch((err) => {
-      console.error('No se pudo enviar la alerta:', err.message);
-      db.errorAlerta(id, err.message);
-    });
+  // El correo sale en segundo plano para que el cliente no espere. Si falla, se reintenta solo cada hora.
+  enviarAviso(db.quejaPorId(id), n).then((r) => {
+    if (!r.ok) console.error('No se pudo enviar la alerta:', r.error);
+  });
 
   res.redirect(303, `/r/${n.slug}/gracias`);
 });

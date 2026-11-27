@@ -78,6 +78,7 @@ db.exec(`
 // Migraciones sencillas para bases creadas con versiones anteriores
 const columnas = db.prepare('PRAGMA table_info(quejas)').all().map((c) => c.name);
 if (!columnas.includes('alerta_error')) db.exec('ALTER TABLE quejas ADD COLUMN alerta_error TEXT');
+if (!columnas.includes('alerta_intentos')) db.exec('ALTER TABLE quejas ADD COLUMN alerta_intentos INTEGER NOT NULL DEFAULT 0');
 const colUsuarios = db.prepare('PRAGMA table_info(usuarios)').all().map((c) => c.name);
 // pagado_hasta: último día pagado (AAAA-MM-DD). NULL = sin vencimiento.
 for (const col of ['pagado_hasta', 'aviso_vence', 'aviso_suspension']) {
@@ -194,7 +195,12 @@ module.exports = {
       datos.correo || null, datos.telefono || null, urgente ? 1 : 0, foto || null, JSON.stringify(datos)).lastInsertRowid);
   },
   marcarAlerta: (id) => q('UPDATE quejas SET alerta_enviada = 1, alerta_error = NULL WHERE id = ?').run(id),
-  errorAlerta: (id, msg) => q('UPDATE quejas SET alerta_error = ? WHERE id = ?').run(String(msg).slice(0, 300), id),
+  errorAlerta: (id, msg) => q('UPDATE quejas SET alerta_error = ?, alerta_intentos = alerta_intentos + 1 WHERE id = ?').run(String(msg).slice(0, 300), id),
+  // Avisos que no se pudieron enviar
+  quejasSinAviso: (negocioId) => q('SELECT * FROM quejas WHERE negocio_id = ? AND alerta_enviada = 0 ORDER BY id').all(negocioId).map(leerQueja),
+  // Para el reintento automático: recientes y con pocos intentos
+  quejasParaReintentar: (maxIntentos, dias) => q(`SELECT * FROM quejas WHERE alerta_enviada = 0 AND alerta_intentos < ?
+    AND creada_en >= datetime('now', ?) ORDER BY id LIMIT 50`).all(maxIntentos, `-${dias} days`).map(leerQueja),
   listarQuejas: (negocioId, limite = 500) => q('SELECT * FROM quejas WHERE negocio_id = ? ORDER BY id DESC LIMIT ?')
     .all(negocioId, limite).map(leerQueja),
   quejaPorId: (id) => leerQueja(q('SELECT * FROM quejas WHERE id = ?').get(id)),

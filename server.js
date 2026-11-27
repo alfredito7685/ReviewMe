@@ -12,7 +12,13 @@ const server = app.listen(config.port, () => {
 });
 
 // Avisos de suscripción (por vencer / suspendida): al arrancar y cada hora
-const revisar = () => suscripcion.revisarAvisos().catch((e) => console.error('Error revisando suscripciones:', e.message));
+const alertas = require('./lib/alertas');
+const revisar = async () => {
+  await suscripcion.revisarAvisos().catch((e) => console.error('Error revisando suscripciones:', e.message));
+  // Reintenta los avisos de quejas que fallaron (si se enviaron, ya no se repiten)
+  const r = await alertas.reintentar().catch((e) => ({ error: e.message }));
+  if (r.enviados || r.fallidos) console.log(`Reintento de avisos: ${r.enviados} enviados, ${r.fallidos} fallidos`);
+};
 setTimeout(revisar, 30e3);
 setInterval(revisar, 60 * 60e3);
 

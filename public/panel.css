@@ -172,3 +172,7 @@ html.cargando button[disabled] { opacity: 0.6; cursor: progress; }
 .toast.error { background: var(--error-fondo); border: 1px solid var(--error-borde); color: var(--error-texto); }
 .toast.fuera { opacity: 0; transform: translate(-50%, 10px); }
 @media (prefers-reduced-motion: reduce) { html.cargando::before { animation: none; } .toast { transition: none; } }
+
+/* Avisos no enviados */
+.fila-aviso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.fila-aviso form { margin: 0; }
