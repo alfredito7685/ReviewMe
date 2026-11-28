@@ -3,10 +3,12 @@ const path = require('path');
 const config = require('./config');
 const { cargarSesion } = require('./lib/auth');
 const { subdominios } = require('./lib/links');
+const { ipReal } = require('./lib/ip-real');
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // Railway y otros hostings van detrás de un proxy
+app.use(ipReal); // Con Cloudflare delante: la IP real del cliente (para límites y fuerza bruta)
 
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' });
