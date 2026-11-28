@@ -90,7 +90,10 @@
     if (fallas.length) {
       const primero = fallas[0];
       primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      (primero.matches('input, select, textarea') ? primero : primero.querySelector('input, select, textarea'))?.focus({ preventScroll: true });
+      // Solo se enfoca si es para escribir: en opciones (sucursal, Sí/No) el borde de foco parecería una opción ya elegida
+      const campo = primero.matches('input, select, textarea') ? primero : primero.querySelector('input, select, textarea');
+      if (campo && campo.matches('textarea, select, input:not([type=radio]):not([type=checkbox])')) campo.focus({ preventScroll: true });
+      else document.activeElement?.blur();
       return false;
     }
     return true;
