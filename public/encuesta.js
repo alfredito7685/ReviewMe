@@ -1,18 +1,12 @@
-// Encuesta de restaurantes: muestra un paso a la vez y revisa cada paso antes de avanzar
+// Formularios de queja: campos que aparecen según la respuesta, y avisos claros junto a cada dato que falta.
+// Si este archivo no carga, el servidor valida igual y muestra los mismos mensajes.
 (() => {
-  const f = document.querySelector('form.encuesta');
+  const f = document.querySelector('form.formulario');
   if (!f) return;
-  f.classList.add('js');
-  const pasos = [...f.querySelectorAll('.paso')];
-  let actual = Math.max(0, Math.min(pasos.length - 1, (Number(f.dataset.pasoInicial) || 1) - 1));
 
-  function mostrar(n, desplazar = true) {
-    actual = n;
-    pasos.forEach((p, k) => p.classList.toggle('activo', k === n));
-    if (desplazar) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  const digitos = (v) => v.replace(/\D/g, '').length;
 
-  // Campos que solo aparecen según otra respuesta (a domicilio, se sintió mal)
+  // ---------- Campos condicionales (a domicilio, alguien se sintió mal) ----------
   function condicionales() {
     f.querySelectorAll('[data-si]').forEach((el) => {
       const [campo, valor] = el.dataset.si.split('=');
@@ -22,52 +16,111 @@
     });
   }
 
-  function pasoValido(p) {
-    let primero = null;
-    p.querySelectorAll('.falta').forEach((g) => g.classList.remove('falta'));
-    p.querySelectorAll('input, select, textarea').forEach((el) => {
-      if (el.closest('[hidden]') || el.checkValidity()) return;
-      primero = primero || el;
-      el.closest('[data-req], .mini-est, .area')?.classList.add('falta');
+  // ---------- Mensajes junto al campo ----------
+  function mensajeDe(clave, contenedor) {
+    let p = f.querySelector(`[data-msg-de="${clave}"]`);
+    if (!p) {
+      p = document.createElement('p');
+      p.className = 'msg-error';
+      p.dataset.msgDe = clave;
+      contenedor.after(p);
+    }
+    return p;
+  }
+  function marcar(clave, caja, texto) {
+    caja.classList.add('falta');
+    const p = mensajeDe(clave, caja);
+    p.textContent = texto;
+    p.hidden = false;
+  }
+  function limpiar(clave, caja) {
+    caja?.classList.remove('falta');
+    const p = f.querySelector(`[data-msg-de="${clave}"]`);
+    if (p) p.hidden = true;
+  }
+
+  // ---------- Validación ----------
+  function validar() {
+    const fallas = [];
+    const falla = (clave, caja, texto, foco) => {
+      marcar(clave, caja, texto);
+      fallas.push(foco || caja);
+    };
+
+    // Grupos de opciones obligatorios (sucursal, ¿alguien se sintió mal?)
+    f.querySelectorAll('[data-req]').forEach((g) => {
+      if (g.closest('[hidden]')) return;
+      const nombre = g.querySelector('input, select')?.name;
+      const ok = g.querySelector('select') ? g.querySelector('select').value : g.querySelector('input:checked');
+      if (!ok) falla(nombre, g, g.dataset.msg, g.querySelector('input, select'));
+      else limpiar(nombre, g);
     });
-    p.querySelectorAll('[data-min]').forEach((g) => {
-      if (g.querySelectorAll('input:checked').length < Number(g.dataset.min)) {
-        g.classList.add('falta');
-        primero = primero || g.querySelector('input');
-      }
+
+    // Textos y casillas obligatorias (qué pasó, síntomas, hora, permisos, aviso de privacidad)
+    f.querySelectorAll('textarea[required], input[required]:not([type=radio])').forEach((el) => {
+      if (el.closest('[hidden]')) return;
+      const caja = el.type === 'checkbox' ? el.closest('.check') : el;
+      const vacio = el.type === 'checkbox' ? !el.checked : !el.value.trim();
+      if (vacio) falla(el.name, caja, el.dataset.msg || 'Este dato es necesario.', el);
+      else limpiar(el.name, caja);
     });
-    if (primero) {
-      const visible = primero.closest('.chip, .fila, .mini-est') ? null : primero;
-      if (visible) visible.reportValidity();
-      else {
-        primero.closest('[data-req], [data-min], .area')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        primero.focus({ preventScroll: true });
-      }
+
+    // Contacto: WhatsApp o correo (con uno basta), y que el que escribió esté bien
+    const bloque = f.querySelector('[data-contacto]');
+    if (bloque) {
+      const tel = f.querySelector(`[name="${bloque.dataset.contacto}"]`);
+      const correo = f.querySelector('[name=correo]');
+      const hayTel = digitos(tel.value) > 0;
+      const hayCorreo = correo.value.trim() !== '';
+      if (!hayTel && !hayCorreo) falla('contacto', bloque, bloque.dataset.msg, tel);
+      else limpiar('contacto', bloque);
+      if (hayTel && (digitos(tel.value) < 10 || digitos(tel.value) > 13)) falla(tel.name, tel, tel.dataset.msg);
+      else limpiar(tel.name, tel);
+      if (hayCorreo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo.value.trim())) falla('correo', correo, correo.dataset.msg);
+      else limpiar('correo', correo);
+    }
+
+    // Fecha opcional, pero si la escribe que no sea futura
+    const fecha = f.querySelector('[name=fecha]');
+    if (fecha && fecha.value && !fecha.checkValidity()) {
+      f.querySelector('details.extra')?.setAttribute('open', '');
+      falla('fecha', fecha, fecha.dataset.msg);
+    }
+
+    if (fallas.length) {
+      const primero = fallas[0];
+      primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      (primero.matches('input, select, textarea') ? primero : primero.querySelector('input, select, textarea'))?.focus({ preventScroll: true });
       return false;
     }
     return true;
   }
 
-  f.addEventListener('click', (e) => {
-    if (e.target.closest('[data-siguiente]') && pasoValido(pasos[actual])) mostrar(actual + 1);
-    else if (e.target.closest('[data-atras]')) mostrar(actual - 1);
-  });
+  // ---------- Eventos ----------
   f.addEventListener('change', (e) => {
     condicionales();
-    e.target.closest('.falta')?.classList.remove('falta');
+    const caja = e.target.closest('.falta');
+    if (caja) limpiar(e.target.name, caja);
+    if (e.target.closest('[data-contacto]')) limpiar('contacto', e.target.closest('[data-contacto]'));
+  });
+  f.addEventListener('input', (e) => {
+    if (e.target.matches('.falta')) limpiar(e.target.name, e.target);
+    if (e.target.closest('[data-contacto]')) limpiar('contacto', e.target.closest('[data-contacto]'));
   });
   f.addEventListener('submit', (e) => {
     condicionales();
-    if (!pasoValido(pasos[actual])) return e.preventDefault();
-    const b = f.querySelector('button:not([type=button])');
-    if (b) { b.disabled = true; b.textContent = 'Enviando…'; }
+    if (!validar()) return e.preventDefault();
+    const b = f.querySelector('button.boton-enviar');
+    if (b) {
+      b.disabled = true;
+      b.textContent = 'Enviando…';
+    }
   });
   f.querySelectorAll('.subir input').forEach((i) =>
     i.addEventListener('change', () => {
-      i.nextElementSibling.textContent = i.files[0] ? 'Foto: ' + i.files[0].name : '+ Subir foto del platillo o del ticket';
+      i.nextElementSibling.textContent = i.files[0] ? 'Foto: ' + i.files[0].name : '+ Subir foto';
     })
   );
 
   condicionales();
-  mostrar(actual, false);
 })();

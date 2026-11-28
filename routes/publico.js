@@ -84,11 +84,11 @@ router.post('/r/:slug/opinion', limite('queja', 10, 10 * 60e3), conArchivos(['fo
   const r = restaurante ? validarRestaurante(b, n.sucursales) : validarSencilla(b);
   if (req.errorArchivo && restaurante) {
     r.errores.push(req.errorArchivo);
-    if (r.errores.length === 1) r.paso = 3;
+    r.campos.foto = req.errorArchivo;
   }
   if (r.errores.length) {
     borrarSubidos(req);
-    return res.status(400).send(formulario(n, { token: c.token, valores: b, errores: r.errores, paso: r.paso }));
+    return res.status(400).send(formulario(n, { token: c.token, valores: b, errores: r.errores, campos: r.campos }));
   }
 
   const foto = restaurante ? archivo(req, 'foto') : null;

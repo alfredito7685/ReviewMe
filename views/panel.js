@@ -167,7 +167,7 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
       <label><input type="radio" name="tipo_encuesta" value="sencilla"${n.tipo_encuesta !== 'restaurante' ? ' checked' : ''}>
         <span><b>Sencillo</b><small>Opinión, correo y teléfono. Para cualquier negocio.</small></span></label>
       <label><input type="radio" name="tipo_encuesta" value="restaurante"${n.tipo_encuesta === 'restaurante' ? ' checked' : ''}>
-        <span><b>Restaurante (4 pasos)</b><small>Visita, qué falló, detalles y cómo resolverlo.</small></span></label>
+        <span><b>Restaurante</b><small>En 1 pantalla: sucursal, qué pasó, salud y contacto. Detalles opcionales.</small></span></label>
     </div>
     <label data-si-tipo>Sucursales (una por línea)<textarea name="sucursales" rows="3" placeholder="Sucursal Centro&#10;Sucursal Norte">${esc((n.sucursales || []).join('\n'))}</textarea>
       <small>Si lo dejas vacío, no se pregunta la sucursal.</small></label>
@@ -190,7 +190,7 @@ function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba }) {
     return `<tr class="${q.estado === 'pendiente' ? 'pendiente' : ''}">
       <td>${fecha(q.creada_en)}</td>
       <td class="est">${estrellasTexto(q.estrellas)}</td>
-      <td>${esc(q.nombre || q.correo || '')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}${q.alerta_enviada ? '' : '<br><small class="rojo">Aviso no enviado</small>'}</td>
+      <td>${esc(q.nombre || q.correo || q.telefono || '')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}${q.alerta_enviada ? '' : '<br><small class="rojo">Aviso no enviado</small>'}</td>
       <td class="corto">${esc(String(texto || '').slice(0, 120))}</td>
       <td>${q.estado === 'pendiente' ? '<span class="pill">Pendiente</span>' : '<span class="pill ok">Atendida</span>'}</td>
       <td><a href="/panel/quejas/${q.id}">Ver</a></td></tr>`;
@@ -234,7 +234,7 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
   <section class="tarjeta"><h2>Calificaciones</h2>${barras}</section>
   <section class="tarjeta"><h2>Cómo funciona tu link</h2>
     <p>Con <b>${config.minEstrellasGoogle} o 5 estrellas</b>, tu cliente va directo a tu perfil de Google para publicar su reseña.</p>
-    <p>Con <b>1 a ${config.minEstrellasGoogle - 1} estrellas</b>, contesta el ${n.tipo_encuesta === 'restaurante' ? 'cuestionario de 4 pasos' : 'formulario de opinión'} y te llega por correo a <b>${esc(n.correo)}</b>.</p>
+    <p>Con <b>1 a ${config.minEstrellasGoogle - 1} estrellas</b>, contesta el ${n.tipo_encuesta === 'restaurante' ? 'formulario de queja (menos de un minuto)' : 'formulario de opinión'} y te llega por correo a <b>${esc(n.correo)}</b>.</p>
   </section>
 </div>
 
@@ -251,12 +251,12 @@ function queja(req, n, q, aviso) {
   const d = q.datos;
   const tel = String(q.telefono || '').replace(/\D/g, '');
   const wa = tel ? `https://wa.me/${tel.length === 10 ? '52' + tel : tel}` : '';
-  return layout(req, `Queja de ${q.nombre || q.correo}`, `
+  return layout(req, `Queja de ${q.nombre || q.correo || q.telefono || 'un cliente'}`, `
 <section class="medio">
   <a class="volver" href="/panel/negocios/${n.id}">← ${esc(n.nombre)}</a>
   <div class="titulo-fila">
     <div><p class="ceja">${fecha(q.creada_en)} · <span class="est">${estrellasTexto(q.estrellas)}</span></p>
-      <h1>${esc(q.nombre || q.correo || 'Cliente')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}</h1></div>
+      <h1>${esc(q.nombre || q.correo || q.telefono || 'Cliente')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}</h1></div>
     <form method="post" action="/panel/quejas/${q.id}/estado">${csrf(req)}
       <input type="hidden" name="estado" value="${q.estado === 'pendiente' ? 'atendida' : 'pendiente'}">
       <button class="${q.estado === 'pendiente' ? 'primario' : 'secundario'}">${q.estado === 'pendiente' ? 'Marcar como atendida' : 'Regresar a pendiente'}</button>

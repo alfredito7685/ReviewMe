@@ -52,12 +52,17 @@ function nuevaCalificacion(slug, estrellas) {
   return fetch(`${base}/r/${slug}`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ estrellas: String(estrellas) }) });
 }
 
+// Lo esencial (obligatorio) + algunos detalles opcionales
 const RESTO_OK = {
-  fecha: '2026-11-20', turno: 'Comida', pedido: 'A domicilio', canal: 'App de reparto', sucursal: 'Sucursal Centro',
-  fallo: ['Temperatura', 'Tiempo de espera'], area0: '2', area1: '3', area2: '1', area3: '4', area4: '3',
-  platillo: 'Enchiladas suizas', comida: 'Llegó fría', espera: '30 a 45 min', sintio: 'No',
-  que_paso: 'Llegó fría y tarde', solucion: 'Un cupón para tu próxima visita', volveria: 'Tal vez',
-  nombre: 'Ana López', correo: 'ana@ejemplo.com', whatsapp: '614 123 4567', medio: 'WhatsApp', acepta: 'si',
+  sucursal: 'Sucursal Centro', que_paso: 'Llegó fría y tarde', sintio: 'No', whatsapp: '614 123 4567', acepta: 'si',
+  nombre: 'Ana López', fecha: '2026-11-20', turno: 'Comida', pedido: 'A domicilio', canal: 'App de reparto',
+  fallo: ['Temperatura', 'Tiempo de espera'], platillo: 'Enchiladas suizas', comida: 'Llegó fría', espera: '30 a 45 min',
+  solucion: 'Un cupón para tu próxima visita', volveria: 'Tal vez',
+};
+const enviarResto = (campos) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(campos)) (Array.isArray(v) ? v : [v]).forEach((x) => fd.append(k, x));
+  return fetch(`${base}/r/restaurante-prueba/opinion`, { method: 'POST', body: fd, redirect: 'manual' });
 };
 
 // ---- Cuentas ----
@@ -176,7 +181,11 @@ test('el formulario sencillo guarda la queja y le avisa al dueño por correo', a
 
   let r = await enviar({ c: token, opinion: '', correo: 'malo' });
   assert.strictEqual(r.status, 400);
-  assert.match(await r.text(), /Escribe un correo válido/);
+  let t = await r.text();
+  assert.match(t, /Cuéntanos tu opinión/);
+  assert.match(t, /Revisa tu correo/);
+  r = await enviar({ c: token, opinion: 'Hola' });
+  assert.match(await r.text(), /Déjanos tu WhatsApp o tu correo/);
 
   const antes = bandejaLocal.length;
   r = await enviar({ c: token, opinion: 'Tardaron <b>mucho</b>', correo: 'cliente@ejemplo.com', telefono: '6141234567' });
@@ -197,31 +206,62 @@ test('el formulario sencillo guarda la queja y le avisa al dueño por correo', a
   assert.strictEqual(r.headers.get('location'), '/r/elotes-charly');
 });
 
-test('la encuesta de restaurante tiene los 4 pasos', async () => {
+test('la queja de restaurante cabe en una pantalla: lo esencial obligatorio y los detalles opcionales', async () => {
   const loc = (await nuevaCalificacion('restaurante-prueba', 1)).headers.get('location');
   const html = await (await fetch(base + loc)).text();
-  for (const t of ['PASO 1 DE 4', 'Cuéntanos de tu visita', '¿Qué no salió bien?', 'Danos los detalles', '¿Cómo lo podemos resolver?',
-    'Sucursal Centro', 'Ambiente (ruido, música, clima)', 'Precio-calidad', 'Tenía un objeto extraño', 'Más de 45 min',
-    'Un cupón para tu próxima visita', 'aviso de privacidad', 'name="foto"']) assert.ok(html.includes(t), t);
+  for (const t of ['Cuéntanos qué pasó', 'menos de un minuto', '¿Qué sucursal visitaste?', 'Sucursal Centro', '¿Qué pasó?',
+    '¿Alguien se sintió mal después de comer?', 'Con uno basta', 'Ayúdanos con más detalles', 'Ambiente (ruido, música, clima)',
+    'Tenía un objeto extraño', 'Más de 45 min', 'Un cupón para tu próxima visita', 'aviso de privacidad', 'name="foto"', 'Enviar al gerente'])
+    assert.ok(html.includes(t), t);
+  // Ya no hay pasos ni calificaciones por área, y no promete "2 minutos"
+  for (const t of ['PASO 1 DE 4', 'Precio-calidad', 'unos 2 minutos', 'data-siguiente']) assert.ok(!html.includes(t), t);
+  // Los detalles opcionales empiezan cerrados
+  assert.match(html, /<details class="extra">/);
 });
 
-test('la encuesta de restaurante valida y regresa al paso con error', async () => {
+test('con solo lo esencial y un WhatsApp, la queja le llega al gerente', async () => {
   const token = (await nuevaCalificacion('restaurante-prueba', 2)).headers.get('location').split('c=')[1];
-  const fd = new FormData();
-  Object.entries({ ...RESTO_OK, c: token, fallo: '', area2: '' }).forEach(([k, v]) => fd.append(k, v));
-  const r = await fetch(`${base}/r/restaurante-prueba/opinion`, { method: 'POST', body: fd, redirect: 'manual' });
+  const antes = bandejaLocal.length;
+  const r = await enviarResto({ c: token, sucursal: 'Sucursal Norte', que_paso: 'Nadie nos atendió', sintio: 'No', whatsapp: '614 555 1234', acepta: 'si' });
+  assert.strictEqual(r.headers.get('location'), '/r/restaurante-prueba/gracias');
+  assert.strictEqual(bandejaLocal.length, antes + 1);
+  const t = bandejaLocal.at(-1).text;
+  assert.match(t, /Sucursal: Sucursal Norte/);
+  assert.match(t, /Qué pasó: Nadie nos atendió/);
+  assert.match(t, /WhatsApp: 614 555 1234/);
+  assert.match(t, /Prefiere contacto por: WhatsApp/);
+  assert.ok(t.indexOf('Sucursal') < t.indexOf('Qué pasó'), 'lo importante va primero');
+  const q = db.listarQuejas(negocioResto.id)[0];
+  assert.strictEqual(q.telefono, '614 555 1234');
+  assert.strictEqual(q.correo, null);
+});
+
+test('también basta solo con el correo', async () => {
+  const token = (await nuevaCalificacion('restaurante-prueba', 3)).headers.get('location').split('c=')[1];
+  const r = await enviarResto({ c: token, sucursal: 'Sucursal Centro', que_paso: 'Sucio', sintio: 'No', correo: 'beto@ejemplo.com', acepta: 'si' });
+  assert.strictEqual(r.headers.get('location'), '/r/restaurante-prueba/gracias');
+  assert.match(bandejaLocal.at(-1).text, /Prefiere contacto por: Correo/);
+});
+
+test('si falta algo, el mensaje sale junto al campo y se conserva lo que ya escribió', async () => {
+  const token = (await nuevaCalificacion('restaurante-prueba', 2)).headers.get('location').split('c=')[1];
+  const r = await enviarResto({ c: token, sucursal: '', que_paso: '', whatsapp: '614', platillo: 'Enchiladas suizas', acepta: 'si' });
   assert.strictEqual(r.status, 400);
   const html = await r.text();
-  assert.match(html, /Elige al menos una cosa que falló/);
-  assert.match(html, /Califica: Tiempo de espera/);
-  assert.match(html, /data-paso-inicial="2"/);
-  assert.match(html, /value="Enchiladas suizas"/); // conserva lo que ya escribió
+  assert.match(html, /Revisa estos 4 datos/);
+  assert.match(html, /data-msg-de="sucursal">Elige la sucursal que visitaste\./);
+  assert.match(html, /data-msg-de="que_paso">Cuéntanos qué pasó/);
+  assert.match(html, /data-msg-de="sintio">Elige «Sí» o «No»\./);
+  assert.match(html, /data-msg-de="whatsapp">Revisa tu WhatsApp: debe tener 10 dígitos\./);
+  assert.match(html, /value="Enchiladas suizas"/); // conserva lo que ya escribió…
+  assert.match(html, /<details class="extra" open>/); // …y deja abiertos los detalles que llenó
+  assert.match(html, /class="grupo falta"/);
 });
 
 test('si alguien se sintió mal, la queja es URGENTE y guarda la foto en privado', async () => {
   const token = (await nuevaCalificacion('restaurante-prueba', 1)).headers.get('location').split('c=')[1];
   const fd = new FormData();
-  const datos = { ...RESTO_OK, c: token, sintio: 'Sí', sintomas: 'Dolor de estómago', hora_comida: '2:30 pm', consentimiento_salud: 'si' };
+  const datos = { ...RESTO_OK, c: token, sintio: 'Sí', sintomas: 'Dolor de estómago', hora_comida: '2:30 pm', consentimiento_salud: 'si', correo: 'ana@ejemplo.com' };
   for (const [k, v] of Object.entries(datos)) (Array.isArray(v) ? v : [v]).forEach((x) => fd.append(k, x));
   fd.append('foto', new Blob([PNG], { type: 'image/png' }), 'plato.png');
   const antes = bandejaLocal.length;
@@ -245,9 +285,7 @@ test('si alguien se sintió mal, la queja es URGENTE y guarda la foto en privado
 
 test('sin el permiso de datos de salud no se acepta el «Sí»', async () => {
   const token = (await nuevaCalificacion('restaurante-prueba', 1)).headers.get('location').split('c=')[1];
-  const fd = new FormData();
-  for (const [k, v] of Object.entries({ ...RESTO_OK, c: token, sintio: 'Sí', sintomas: 'x', hora_comida: '1pm' })) (Array.isArray(v) ? v : [v]).forEach((x) => fd.append(k, x));
-  const r = await fetch(`${base}/r/restaurante-prueba/opinion`, { method: 'POST', body: fd, redirect: 'manual' });
+  const r = await enviarResto({ ...RESTO_OK, c: token, sintio: 'Sí', sintomas: 'x', hora_comida: '1pm' });
   assert.strictEqual(r.status, 400);
   assert.match(await r.text(), /permiso para usar la información de salud/);
 });
