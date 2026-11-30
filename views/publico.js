@@ -1,4 +1,4 @@
-const { esc, documento } = require('./comun');
+const { esc, documento, isotipo } = require('./comun');
 const { OPC, CAMPOS_OPCIONALES } = require('../lib/encuesta');
 const config = require('../config');
 
@@ -10,7 +10,7 @@ function marca(n) {
 }
 const logoImg = (n, clase = 'logo') =>
   `<div class="${clase}">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="${esc(n.nombre)}">` : ICONO_NEGOCIO}</div>`;
-const pie = `<p class="powered">Con la tecnología de <b>${esc(config.marca.completa)}</b></p>`;
+const pie = `<p class="powered">Con la tecnología de ${isotipo({ tam: 14 })} <b>${esc(config.marca.completa)}</b></p>`;
 const volver = (n) => `<a class="volver" href="/r/${esc(n.slug)}">← Volver al inicio</a>`;
 const trampa = '<input class="trampa" name="sitio_web" tabindex="-1" autocomplete="off" aria-hidden="true">';
 

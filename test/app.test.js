@@ -175,7 +175,8 @@ test('la página de estrellas muestra la marca del negocio', async () => {
   assert.match(html, /¿Cómo fue tu experiencia\?/);
   assert.match(html, /--p:#112233;--s:#ff5500/);
   assert.match(html, new RegExp(`/uploads/${negocioSencillo.logo}`));
-  assert.match(html, /Con la tecnología de <b>ReviewMe by StarTap<\/b>/);
+  assert.match(html, /Con la tecnología de <svg[^]*?<\/svg> <b>ReviewMe by StarTap<\/b>/);
+  assert.match(html, /rel="icon" href="\/favicon\.svg/);
   assert.strictEqual((await fetch(`${base}/r/no-existe`)).status, 404);
 });
 

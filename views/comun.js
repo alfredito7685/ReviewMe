@@ -15,6 +15,12 @@ function fecha(s, conHora = true) {
 
 const estrellasTexto = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 
+// Logo de ReviewMe by StarTap (opción C): las esquinas de un QR y una estrella donde irían los datos.
+// c = color de los cuadros del QR, e = color de la estrella. Viewbox 100×100.
+const isotipoTrazos = (c = '#4338CA', e = '#F59E0B') => `<rect x="6.5" y="6.5" width="23" height="23" rx="6" fill="none" stroke="${c}" stroke-width="5"/><rect x="13.5" y="13.5" width="9" height="9" rx="2.5" fill="${c}"/><rect x="70.5" y="6.5" width="23" height="23" rx="6" fill="none" stroke="${c}" stroke-width="5"/><rect x="77.5" y="13.5" width="9" height="9" rx="2.5" fill="${c}"/><rect x="6.5" y="70.5" width="23" height="23" rx="6" fill="none" stroke="${c}" stroke-width="5"/><rect x="13.5" y="77.5" width="9" height="9" rx="2.5" fill="${c}"/><rect x="42" y="6" width="7" height="7" rx="1.8" fill="${c}"/><rect x="42" y="18" width="7" height="7" rx="1.8" fill="${c}"/><rect x="6" y="42" width="7" height="7" rx="1.8" fill="${c}"/><rect x="18" y="42" width="7" height="7" rx="1.8" fill="${c}"/><rect x="30" y="42" width="7" height="7" rx="1.8" fill="${c}"/><polygon points="67.0,39.0 74.3,56.0 92.7,57.7 78.8,69.8 82.9,87.8 67.0,78.4 51.1,87.8 55.2,69.8 41.3,57.7 59.7,56.0" fill="${e}" stroke="${e}" stroke-width="5" stroke-linejoin="round"/>`;
+const isotipo = ({ tam = 20, c, e, titulo = '' } = {}) =>
+  `<svg width="${tam}" height="${tam}" viewBox="0 0 100 100" ${titulo ? `role="img" aria-label="${esc(titulo)}"` : 'aria-hidden="true"'}>${isotipoTrazos(c, e)}</svg>`;
+
 const FUENTES = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
   '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">';
 
@@ -30,6 +36,8 @@ function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [], head = '
   <meta name="robots" content="noindex">
   <title>${esc(titulo)}</title>
   ${FUENTES}
+  <link rel="icon" href="/favicon.svg?v=${VERSION}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${VERSION}">
   <link rel="stylesheet" href="/${css}?v=${VERSION}">${head}
 </head>
 <body ${bodyAttrs}>
@@ -39,4 +47,4 @@ ${scripts.map((s) => `<script src="/${s}?v=${VERSION}" defer></script>`).join(''
 </html>`;
 }
 
-module.exports = { esc, fecha, estrellasTexto, documento };
+module.exports = { esc, fecha, estrellasTexto, documento, isotipo };

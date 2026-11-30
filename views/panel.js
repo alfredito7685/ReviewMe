@@ -1,4 +1,4 @@
-const { esc, fecha, estrellasTexto, documento } = require('./comun');
+const { esc, fecha, estrellasTexto, documento, isotipo } = require('./comun');
 const { resumenTexto } = require('../lib/encuesta');
 const config = require('../config');
 const { smtpListo } = require('../mailer');
@@ -14,7 +14,7 @@ function layout(req, titulo, cuerpo, scripts = []) {
   const u = req?.usuario;
   return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
 <header class="barra">
-  <a class="marca" href="${u ? '/panel' : '/'}"><span class="isotipo">★</span>ReviewMe</a>
+  <a class="marca" href="${u ? '/panel' : '/'}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span>ReviewMe</a>
   <div class="barra-derecha">
   ${u ? `<nav>
     <a href="/panel">Mis negocios</a>
@@ -332,8 +332,9 @@ Nada se borra: al registrar el pago se reactiva al instante.</p></div>
 function portada(req) {
   return layout(req, 'ReviewMe', `
 <section class="angosto centro portada">
-  <span class="isotipo grande">★</span>
+  <span class="isotipo grande">${isotipo({ tam: 38, c: '#FFFFFF' })}</span>
   <h1>ReviewMe</h1>
+  <p class="por">by StarTap</p>
   <p class="nota">Más reseñas de 5 estrellas en Google. Y las quejas, directo a tu correo.</p>
   <a class="primario" href="/entrar">Entrar al panel</a>
 </section>`);
