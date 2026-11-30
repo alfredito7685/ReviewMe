@@ -82,7 +82,9 @@ const fechasIniciales = () => ({ mensual: suscripcion.sumarMeses(suscripcion.hoy
 function vistaCliente(req, u, opciones = {}) {
   const fresco = db.usuarioPorId(u.id);
   const conUso = db.listarUsuarios().find((x) => x.id === u.id) || fresco;
-  return views.adminCliente(req, { ...conUso, suscripcion: suscripcion.estado(fresco) }, db.negociosDeUsuario(u.id), opciones);
+  const reinicio = { mensual: suscripcion.sumarMeses(suscripcion.hoy(), 1), anual: suscripcion.sumarMeses(suscripcion.hoy(), 12) };
+  return views.adminCliente(req, { ...conUso, suscripcion: suscripcion.estado(fresco) }, db.negociosDeUsuario(u.id),
+    { ...opciones, codigo: suscripcion.codigoReinicio(fresco), reinicio });
 }
 // Cliente válido para administrar (nunca la cuenta del admin)
 function clienteDe(req) {
@@ -132,6 +134,18 @@ router.post('/admin/usuarios/:id/vence', ...soloAdmin, verificarCsrf, (req, res)
   if (f && !suscripcion.FECHA_RE.test(f)) return res.status(400).send(vistaCliente(req, u, { errores: ['La fecha no es válida.'] }));
   db.fijarPagadoHasta(u.id, f || null);
   res.send(vistaCliente(req, u, { ok: f ? `Listo: pagado hasta el ${views.fechaCorta(f)}.` : 'Listo: esta cuenta ya no vence.' }));
+});
+
+// Reiniciar la suscripción desde hoy. Pide escribir un código de 4 cifras que se muestra en su ficha.
+router.post('/admin/usuarios/:id/reiniciar', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  if (String(req.body.confirmar || '').trim() !== suscripcion.codigoReinicio(u)) {
+    return res.status(400).send(vistaCliente(req, u, { errores: ['El código no coincide. No se cambió nada: revisa el código de 4 cifras y vuelve a intentarlo.'] }));
+  }
+  const meses = req.body.periodo === 'anual' ? 12 : 1;
+  const nueva = suscripcion.reiniciar(u, meses);
+  res.send(vistaCliente(req, u, { ok: `Suscripción reiniciada: ${u.nombre} queda pagado de hoy al ${views.fechaCorta(nueva)} (${meses === 12 ? '1 año' : '1 mes'}).` }));
 });
 
 // Suspender o reactivar a mano (no borra nada)

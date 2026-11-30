@@ -233,3 +233,24 @@ test('eliminar pide escribir el correo; con el correo correcto borra todo', asyn
   await admin.form(`/admin/usuarios/${yo}/eliminar`, { _csrf: c, confirmar: 'admin@reviewme.mx' });
   assert.ok(db.usuarioPorId(yo));
 });
+
+test('reiniciar suscripción: solo con el código de 4 cifras, y empieza desde hoy', async () => {
+  fijar(400); // tenía de más por pruebas
+  const html = await (await admin(`/admin/clientes/${cliente}`)).text();
+  const codigo = html.match(/class="codigo">(\d{4})</)[1];
+  assert.strictEqual(codigo, s.codigoReinicio(db.usuarioPorId(cliente)));
+  let c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  let r = await admin.form(`/admin/usuarios/${cliente}/reiniciar`, { _csrf: c, periodo: 'mensual', confirmar: codigo === '1234' ? '4321' : '1234' });
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarDias(hoy, 400)); // no cambió nada
+  c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  r = await admin.form(`/admin/usuarios/${cliente}/reiniciar`, { _csrf: c, periodo: 'mensual', confirmar: codigo });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarMeses(hoy, 1));
+  // El código cambia después de reiniciar (no se puede reutilizar)
+  assert.notStrictEqual(s.codigoReinicio(db.usuarioPorId(cliente)), codigo);
+  // Con 1 año
+  c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  await admin.form(`/admin/usuarios/${cliente}/reiniciar`, { _csrf: c, periodo: 'anual', confirmar: s.codigoReinicio(db.usuarioPorId(cliente)) });
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarMeses(hoy, 12));
+});

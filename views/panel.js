@@ -386,7 +386,7 @@ ${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
 }
 
 // ---------- Admin: ficha de un cliente ----------
-function adminCliente(req, u, negocios, { errores: e = [], ok } = {}) {
+function adminCliente(req, u, negocios, { errores: e = [], ok, codigo = '', reinicio = {} } = {}) {
   const est = u.suscripcion;
   const ciclo = u.ciclo === 'anual' ? 'anual' : 'mensual';
   const otro = ciclo === 'anual' ? 'mensual' : 'anual';
@@ -417,6 +417,17 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
       <form class="en-linea" method="post" action="/admin/usuarios/${u.id}/vence">${csrf(req)}
         <input type="date" name="pagado_hasta" value="${esc(u.pagado_hasta || '')}" aria-label="Pagado hasta"><button class="secundario">Guardar fecha</button></form>
       <small class="nota">Déjala vacía para que la cuenta no venza.</small>
+    </details>
+    <details class="mas reiniciar">
+      <summary>Reiniciar suscripción desde hoy…</summary>
+      <p class="nota">Borra el periodo que tenía${u.pagado_hasta ? ` (hasta el ${esc(fechaCorta(u.pagado_hasta))})` : ''} y empieza uno nuevo <b>desde hoy</b>. Úsalo si te equivocaste al registrar pagos.</p>
+      <form method="post" action="/admin/usuarios/${u.id}/reiniciar">${csrf(req)}
+        <div class="opciones-plan dos-opciones">${['mensual', 'anual'].map((k) => `<label class="opcion"><input type="radio" name="periodo" value="${k}"${k === ciclo ? ' checked' : ''}>
+          <span><b>1 ${k === 'anual' ? 'año' : 'mes'}</b><small>Hoy → ${esc(fechaCorta(reinicio[k]))}</small></span></label>`).join('')}</div>
+        <label>Para confirmar, escribe este código: <span class="codigo">${esc(codigo)}</span>
+          <input name="confirmar" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
+        <button class="secundario aviso-btn">Reiniciar suscripción</button>
+      </form>
     </details>
   </section>
   <section class="tarjeta">
