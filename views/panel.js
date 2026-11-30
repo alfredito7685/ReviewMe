@@ -421,13 +421,14 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
   </section>
   <section class="tarjeta">
     <h2>Plan y forma de pago</h2>
-    <form method="post" action="/admin/usuarios/${u.id}/plan">${csrf(req)}
+    <form method="post" action="/admin/usuarios/${u.id}/plan" data-autoguardar>${csrf(req)}
       <label>Plan<select name="plan">${opcionesPlan(u.plan)}</select></label>
       <fieldset class="opciones-ciclo"><legend>Cobro</legend>
         ${['mensual', 'anual'].map((k) => `<label class="opcion"><input type="radio" name="ciclo" value="${k}"${k === ciclo ? ' checked' : ''}>
           <span><b>${CICLOS[k]}</b><small>${k === 'anual' ? `Cada pago suma 1 año. Aviso ${config.suscripcion.diasAvisoAnual} días antes.` : `Cada pago suma 1 mes. Aviso ${config.suscripcion.diasAviso} días antes.`}</small></span></label>`).join('')}
       </fieldset>
-      <button class="secundario">Guardar cambios</button>
+      <p class="nota guardado-solo">Los cambios se guardan solos y el botón de pago se ajusta.</p>
+      <button class="secundario sin-js">Guardar cambios</button>
     </form>
   </section>
 </div>

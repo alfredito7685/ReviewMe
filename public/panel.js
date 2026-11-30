@@ -11,6 +11,12 @@
   function iniciar(raiz) {
     pintarBoton();
 
+    // Formularios que se guardan solos al cambiar una opción (plan y forma de cobro del cliente)
+    raiz.querySelectorAll('form[data-autoguardar]').forEach((f) => {
+      f.querySelectorAll('.sin-js').forEach((b) => (b.hidden = true));
+      f.addEventListener('change', () => (f.requestSubmit ? f.requestSubmit() : f.submit()));
+    });
+
     // Admin: buscar y filtrar clientes
     const lista = raiz.querySelector('[data-clientes]');
     if (lista) {

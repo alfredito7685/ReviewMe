@@ -254,6 +254,8 @@ a.fila-cliente:hover .flecha-fila { color: var(--indigo); transform: translateX(
 .ficha-cabeza h1 { margin-bottom: 2px; }
 .ficha-cabeza .nota { margin: 0; }
 .vence-grande { font-size: 16px; margin: 4px 0 6px; }
+.guardado-solo { margin: 0; font-size: 12.5px; }
+.sin-js[hidden] { display: none; }
 .mas { margin-top: 14px; border-top: 1px solid var(--linea); padding-top: 12px; }
 .mas summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--enlace); }
 .mas[open] summary { margin-bottom: 10px; }

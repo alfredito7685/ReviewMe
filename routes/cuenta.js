@@ -160,7 +160,8 @@ router.post('/admin/usuarios/:id/plan', ...soloAdmin, verificarCsrf, (req, res) 
   if (!u) return res.redirect(303, '/admin');
   if (config.planes[req.body.plan]) db.cambiarPlan(u.id, req.body.plan);
   if (req.body.ciclo === 'anual' || req.body.ciclo === 'mensual') db.fijarCiclo(u.id, req.body.ciclo);
-  res.send(vistaCliente(req, u, { ok: 'Plan actualizado.' }));
+  const n = db.usuarioPorId(u.id);
+  res.send(vistaCliente(req, u, { ok: `Guardado: plan ${config.planes[n.plan]?.nombre || n.plan}, cobro ${n.ciclo}. El botón de pago ahora suma 1 ${n.ciclo === 'anual' ? 'año' : 'mes'}.` }));
 });
 
 module.exports = router;
