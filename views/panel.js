@@ -175,7 +175,8 @@ ${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
 // ---------- Crear / editar negocio (página 9) ----------
 function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
   const c = (campo, def) => esc(n[campo] || def);
-  const mails = correos.lista(n.correo);
+  const dueno = req.usuario.email;
+  const extra = n.correo2 !== undefined ? n.correo2 : correos.extraDe(n.correo, dueno);
   const color = (campo, def, etiqueta) =>
     `<label class="color"><input type="color" name="${campo}" value="${c(campo, def)}"><span>${etiqueta}</span></label>`;
   const subida = (campo, ayuda, actual) => `
@@ -197,11 +198,12 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
     <label>Nombre del negocio<input name="nombre" required maxlength="80" placeholder="Nombre de tu negocio" value="${c('nombre', '')}"></label>
     <fieldset class="correos">
       <legend>¿A quién le llegan las quejas?</legend>
-      <p class="nota">Hasta ${correos.MAX_CORREOS} correos. Todos reciben el mismo aviso al mismo tiempo, y cada uno ve a quién más le llegó.</p>
+      <p class="nota">Siempre te llegan a ti. Si quieres, agrega un correo más (un encargado o socio): los dos reciben el mismo aviso al mismo tiempo.</p>
       <div class="lista-correos">
-        <label>Correo principal<input type="email" name="correo" required maxlength="150" placeholder="dueno@ejemplo.com" value="${esc(mails[0] || '')}"></label>
-        <label>Segundo correo (opcional)<input type="email" name="correo2" maxlength="150" placeholder="encargado@ejemplo.com" value="${esc(mails[1] || '')}"></label>
-        <label>Tercer correo (opcional)<input type="email" name="correo3" maxlength="150" placeholder="otro@ejemplo.com" value="${esc(mails[2] || '')}"></label>
+        <label>Correo principal <span class="suave">(el de tu cuenta)</span>
+          <span class="correo-fijo">${icono('correo')} ${esc(dueno)} <i>Fijo</i></span>
+          <small>Es el correo con el que entras. No se puede cambiar aquí, así nadie puede quitarte las quejas.</small></label>
+        <label>Correo adicional (opcional)<input type="email" name="correo2" maxlength="150" placeholder="encargado@ejemplo.com" value="${esc(extra)}"></label>
       </div>
     </fieldset>
     <label class="resaltado">URL del perfil de Google<input type="url" name="google_url" required placeholder="https://g.page/tu-negocio" value="${c('google_url', '')}">

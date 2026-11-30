@@ -78,21 +78,22 @@ const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const GOOGLE_HOST_RE = /(^|\.)google\.[a-z.]+$|^g\.page$|^(maps\.app\.)?goo\.gl$|^g\.co$/i;
 const COLORES = { color_principal: '#2563eb', color_secundario: '#f97316', color_fondo: '#d6d3d1', color_tarjeta: '#ffffff', color_estrellas: '#f4f4f5' };
 
-function validarNegocio(b) {
+function validarNegocio(b, dueno) {
   const e = [];
   const d = {
     nombre: String(b.nombre || '').trim().slice(0, 80),
-    // Hasta 3 correos: el principal (obligatorio) y hasta 2 más (dueño, encargado, etc.)
-    correo: correos.lista([b.correo, b.correo2, b.correo3].map((c) => String(c || '').slice(0, 150))).slice(0, correos.MAX_CORREOS).join(', '),
+    // El principal siempre es el correo de la cuenta (lo que llegue en el formulario se ignora) + 1 opcional
+    correo: correos.armar(dueno, String(b.correo2 || '').slice(0, 150)),
+    correo2: String(b.correo2 || '').trim().slice(0, 150),
     google_url: String(b.google_url || '').trim().slice(0, 500),
     tipo_encuesta: b.tipo_encuesta === 'restaurante' ? 'restaurante' : 'sencilla',
     sucursales: [...new Set(String(b.sucursales || '').split(/\r?\n/).map((s) => s.trim().slice(0, 100)).filter(Boolean))].slice(0, 50),
   };
   for (const [k, def] of Object.entries(COLORES)) d[k] = COLOR_RE.test(b[k] || '') ? b[k].toLowerCase() : def;
   if (!d.nombre) e.push('Escribe el nombre del negocio.');
-  const lista = correos.lista(d.correo);
-  if (!lista.length) e.push('Escribe un correo válido para recibir las quejas.');
-  else if (lista.some((c) => !correos.CORREO_RE.test(c))) e.push('Uno de los correos no es válido. Revisa que estén bien escritos.');
+  const extra = correos.lista(d.correo2);
+  if (extra.length > 1 || (extra.length && !correos.CORREO_RE.test(extra[0]))) e.push('El correo adicional no es válido. Revisa que esté bien escrito (solo uno).');
+  delete d.correo2;
   let url = null;
   try { url = new URL(d.google_url); } catch {}
   if (!url || url.protocol !== 'https:' || !GOOGLE_HOST_RE.test(url.hostname)) {
@@ -126,7 +127,7 @@ router.post('/negocios', conArchivos(['logo', 'banner']), verificarCsrf, (req, r
     borrarSubidos(req);
     return res.status(403).send(views.formNegocio(req, { nuevo: true, negocio: req.body, errores: ['Llegaste al límite de negocios de tu plan.'] }));
   }
-  const { errores, datos } = validarNegocio(req.body);
+  const { errores, datos } = validarNegocio(req.body, req.usuario.email);
   if (req.errorArchivo) errores.push(req.errorArchivo);
   if (errores.length) {
     borrarSubidos(req);
@@ -204,7 +205,7 @@ router.get('/negocios/:id/editar', (req, res) => {
 router.post('/negocios/:id', conArchivos(['logo', 'banner']), verificarCsrf, (req, res) => {
   const n = propio(req, res, req.params.id);
   if (!n) return borrarSubidos(req);
-  const { errores, datos } = validarNegocio(req.body);
+  const { errores, datos } = validarNegocio(req.body, req.usuario.email);
   if (req.errorArchivo) errores.push(req.errorArchivo);
   if (errores.length) {
     borrarSubidos(req);

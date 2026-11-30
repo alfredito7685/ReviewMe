@@ -98,6 +98,15 @@ const colSoporte = db.prepare('PRAGMA table_info(soporte)').all().map((c) => c.n
 for (const col of ['periodo', 'plan', 'respuesta', 'respondido_en', 'motivo', 'cuando']) if (!colSoporte.includes(col)) db.exec(`ALTER TABLE soporte ADD COLUMN ${col} TEXT`);
 // suspendido: suspensión manual del admin (independiente del pago)
 if (!colUsuarios.includes('suspendido')) db.exec('ALTER TABLE usuarios ADD COLUMN suspendido INTEGER NOT NULL DEFAULT 0');
+// Quejas: el primer correo siempre es el de la cuenta del dueño, más 1 opcional (antes se podían poner 3 cualquiera)
+{
+  const { armar } = require('./lib/correos');
+  const upd = db.prepare('UPDATE negocios SET correo = ? WHERE id = ?');
+  for (const n of db.prepare('SELECT n.id, n.correo, u.email FROM negocios n JOIN usuarios u ON u.id = n.usuario_id').all()) {
+    const nuevo = armar(n.email, n.correo);
+    if (nuevo !== n.correo) upd.run(nuevo, n.id);
+  }
+}
 if (!colUsuarios.includes('ciclo')) db.exec("ALTER TABLE usuarios ADD COLUMN ciclo TEXT NOT NULL DEFAULT 'mensual'");
 
 const q = (sql) => db.prepare(sql);

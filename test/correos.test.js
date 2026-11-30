@@ -19,3 +19,13 @@ test('valida cada correo', () => {
   assert.ok(!CORREO_RE.test('dueno@'));
   assert.ok(!CORREO_RE.test('a@x.com,b@x.com'));
 });
+
+test('armar: el del dueño siempre primero y solo 1 adicional', () => {
+  const { armar, extraDe } = require('../lib/correos');
+  assert.strictEqual(armar('Dueno@x.com', ''), 'dueno@x.com');
+  assert.strictEqual(armar('dueno@x.com', 'a@x.com'), 'dueno@x.com, a@x.com');
+  assert.strictEqual(armar('dueno@x.com', 'a@x.com, b@x.com'), 'dueno@x.com, a@x.com');
+  assert.strictEqual(armar('dueno@x.com', 'dueno@x.com'), 'dueno@x.com');
+  assert.strictEqual(extraDe('dueno@x.com, a@x.com', 'dueno@x.com'), 'a@x.com');
+  assert.strictEqual(extraDe('viejo@x.com', 'dueno@x.com'), 'viejo@x.com'); // negocios de antes: el viejo pasa a ser el adicional
+});

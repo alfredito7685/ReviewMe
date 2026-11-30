@@ -122,28 +122,38 @@ test('crear negocio con logo y colores da su link', async () => {
   assert.match(logo.headers.get('content-security-policy'), /sandbox/);
 });
 
-test('las quejas pueden llegar a varios correos (y se valida cada uno)', async () => {
+test('las quejas llegan siempre al correo de la cuenta (fijo) + 1 opcional', async () => {
   const base_ = { nombre: 'Elotes Charly', google_url: 'https://g.page/r/PRUEBA/review', tipo_encuesta: 'sencilla', color_principal: '#112233', color_secundario: '#ff5500' };
+  // Al crearlo se ignoró el correo que vino en el formulario: el principal es el de la cuenta
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'dueno@ejemplo.com');
   let csrf = await dueno.csrf();
-  let r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo: 'charly@ejemplo.com', correo2: 'esto-no-es-correo' });
+  let r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo2: 'esto-no-es-correo' });
   assert.strictEqual(r.status, 400);
-  assert.match(await r.text(), /Uno de los correos no es válido/);
-  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'charly@ejemplo.com');
+  assert.match(await r.text(), /El correo adicional no es válido/);
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'dueno@ejemplo.com');
 
+  // Aunque alguien mande otro "correo principal" a mano, se queda el de la cuenta; y solo cabe 1 extra
   csrf = await dueno.csrf();
-  r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo: 'charly@ejemplo.com', correo2: 'Encargado@Ejemplo.com', correo3: 'charly@ejemplo.com' });
+  r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo: 'empleado@malo.com', correo2: 'Encargado@Ejemplo.com', correo3: 'otro@ejemplo.com' });
   assert.strictEqual(r.status, 303);
-  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'charly@ejemplo.com, encargado@ejemplo.com');
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'dueno@ejemplo.com, encargado@ejemplo.com');
   const html = await (await dueno(`/panel/negocios/${negocioSencillo.id}`)).text();
-  assert.match(html, /charly@ejemplo\.com y encargado@ejemplo\.com/);
+  assert.match(html, /dueno@ejemplo\.com y encargado@ejemplo\.com/);
   const form = await (await dueno(`/panel/negocios/${negocioSencillo.id}/editar`)).text();
   assert.match(form, /name="correo2"[^>]*value="encargado@ejemplo\.com"/);
+  assert.doesNotMatch(form, /name="correo"[ >]/); // el principal no es un campo editable
+  assert.doesNotMatch(form, /name="correo3"/);
+
+  // Repetir el del dueño como adicional no lo duplica
+  csrf = await dueno.csrf();
+  r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo2: 'DUENO@ejemplo.com' });
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'dueno@ejemplo.com');
 
   // Lo dejamos como estaba para las pruebas que siguen
   csrf = await dueno.csrf();
-  r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo: 'charly@ejemplo.com' });
+  r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_ });
   assert.strictEqual(r.status, 303);
-  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'charly@ejemplo.com');
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'dueno@ejemplo.com');
 });
 
 test('el plan Básico solo deja 1 negocio', async () => {
@@ -217,7 +227,7 @@ test('el formulario sencillo guarda la queja y le avisa al dueño por correo', a
   assert.strictEqual(r.headers.get('location'), '/r/elotes-charly/gracias');
   assert.strictEqual(bandejaLocal.length, antes + 1);
   const correo = bandejaLocal.at(-1);
-  assert.strictEqual(correo.to, 'charly@ejemplo.com');
+  assert.strictEqual(correo.to, 'dueno@ejemplo.com');
   assert.strictEqual(correo.replyTo, 'cliente@ejemplo.com');
   assert.match(correo.subject, /Nueva queja de 2★/);
   assert.match(correo.text, /Tardaron <b>mucho<\/b>/);

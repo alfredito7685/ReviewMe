@@ -365,4 +365,9 @@ h2.sep { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--linea)
 .pide-admin.baja { background: var(--error-fondo); color: var(--error-texto); border: 1px solid var(--error-borde); }
 label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; margin: 8px 0 10px; cursor: pointer; }
 label.check input { width: 16px; height: 16px; flex-shrink: 0; margin: 0; }
-label.check small { color: var(--suave, inherit); opacity: .8; }
+label.check small { color: var(--suave); opacity: .8; }
+
+/* Correo principal fijo (el de la cuenta) */
+.correo-fijo { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 11px 14px; border-radius: 12px; border: 1px dashed var(--linea); background: var(--fondo); color: var(--tinta); font-weight: 600; }
+.correo-fijo i { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--linea); color: var(--suave); }
+.correo-fijo .ico { flex-shrink: 0; opacity: .7; }
