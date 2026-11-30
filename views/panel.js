@@ -596,7 +596,7 @@ function plantillaRespuesta(m) {
   }
   return `Hola ${nombre}:\n\n`;
 }
-const linkGmail = (m) => `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(m.email)}&su=${encodeURIComponent('Re: tu mensaje a soporte · ' + config.marca.producto)}&body=${encodeURIComponent(plantillaRespuesta(m))}`;
+const linkGmail = (m) => `https://mail.google.com/mail/?${config.soporte.gmail ? `authuser=${encodeURIComponent(config.soporte.gmail)}&` : ''}view=cm&fs=1&to=${encodeURIComponent(m.email)}&su=${encodeURIComponent('Re: tu mensaje a soporte · ' + config.marca.producto)}&body=${encodeURIComponent(plantillaRespuesta(m))}`;
 
 function adminSoporte(req, mensajes, { ok, error, borrador } = {}) {
   const nuevos = mensajes.filter((m) => m.estado === 'nuevo').length;
@@ -618,20 +618,23 @@ ${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
     </div>` : ''}
     ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}
     ${m.respuesta ? `<div class="respuesta"><small>Tu respuesta · ${fecha(m.respondido_en)}</small><p>${esc(m.respuesta)}</p></div>` : ''}
-    <details class="responder"${m.estado === 'nuevo' || borrador?.id === m.id ? ' open' : ''}>
-      <summary>${m.respuesta ? 'Responder de nuevo' : 'Responder aquí'}</summary>
+    <div class="hilo-acciones">
+      <a class="primario" href="${esc(linkGmail(m))}" target="_blank" rel="noopener">${icono('correo')} Responder en Gmail</a>
+      <form method="post" action="/admin/soporte/${m.id}">${csrf(req)}<input type="hidden" name="estado" value="${m.estado === 'nuevo' ? 'respondido' : 'nuevo'}">
+        <button class="secundario">${m.estado === 'nuevo' ? 'Marcar como respondido' : 'Marcar como pendiente'}</button></form>
+    </div>
+    ${m.estado === 'nuevo' ? `<small class="nota">Se abre ${esc(config.soporte.gmail || 'Gmail')} con el texto listo. Cuando lo envíes, regresa y márcalo como respondido.</small>` : ''}
+    <details class="responder"${borrador?.id === m.id ? ' open' : ''}>
+      <summary>Enviar desde aquí (gasta 1 correo de Resend)</summary>
       <form method="post" action="/admin/soporte/${m.id}/responder">${csrf(req)}
         <label class="sr" for="r${m.id}">Respuesta para ${esc(m.nombre)}</label>
         <textarea id="r${m.id}" name="respuesta" rows="${m.periodo ? 8 : 4}" maxlength="5000" required>${esc(borrador?.id === m.id ? borrador.texto : plantillaRespuesta(m))}</textarea>
         <div class="hilo-acciones">
-          <button class="primario">${icono('correo')} Enviar respuesta</button>
-          <a class="secundario" href="${esc(linkGmail(m))}" target="_blank" rel="noopener">Abrir en Gmail</a>
+          <button class="secundario">${icono('correo')} Enviar respuesta</button>
         </div>
         <small class="nota">Le llega a ${esc(m.email)} desde ${esc(config.soporte.email || 'tu correo')}. Si contesta, te llega a tu Gmail de soporte.</small>
       </form>
     </details>
-    <form class="marcar" method="post" action="/admin/soporte/${m.id}">${csrf(req)}<input type="hidden" name="estado" value="${m.estado === 'nuevo' ? 'respondido' : 'nuevo'}">
-      <button class="link">${m.estado === 'nuevo' ? 'Ya lo contesté por otro medio: marcar como respondido' : 'Marcar como pendiente'}</button></form>
   </article>`).join('')}</div>` : '<div class="tarjeta vacio"><h2>Sin mensajes todavía</h2><p>Cuando un cliente escriba desde «Soporte», aparece aquí.</p></div>'}`);
 }
 

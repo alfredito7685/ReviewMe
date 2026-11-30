@@ -85,6 +85,8 @@ const config = {
 config.soporte = {
   email: (process.env.SOPORTE_EMAIL || (config.dominioNegocios ? `soporte@${config.dominioNegocios}` : '')).trim().toLowerCase(),
   whatsapp: (process.env.SOPORTE_WHATSAPP || '').trim(),
+  // Cuenta de Gmail donde lees soporte: el botón «Responder en Gmail» abre esa cuenta (no la personal)
+  gmail: (process.env.SOPORTE_GMAIL || 'startap.soporte@gmail.com').trim().toLowerCase(),
 };
 
 config.marca.completa = config.marca.empresa ? `${config.marca.producto} by ${config.marca.empresa}` : config.marca.producto;

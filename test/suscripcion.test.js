@@ -282,6 +282,7 @@ test('soporte: el cliente escribe (aunque esté suspendido), se guarda y el admi
   assert.match(adm, /¿Cómo pago la renovación\?/);
   assert.match(adm, /class="burbuja"/);
   assert.match(adm, /to=carlos%40ejemplo\.com/); // botón "Abrir en Gmail"
+  assert.match(adm, /authuser=startap\.soporte%40gmail\.com/); // abre la cuenta de soporte, no la personal
   assert.match(adm, /el monto es de \$____ MXN/); // plantilla para pagos
   assert.match(adm, /Quiere pagar <b>3 meses<\/b> del plan <b>Profesional<\/b>/);
   assert.match(adm, /cambia de plan/);
