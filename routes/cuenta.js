@@ -9,6 +9,7 @@ const { hashPassword, verificarPassword, iniciarSesion, cerrarSesion, requiereLo
 
 const fb = require('../lib/fuerza-bruta');
 const suscripcion = require('../lib/suscripcion');
+const mailer = require('../mailer');
 const { borrar: borrarArchivo } = require('../lib/uploads');
 
 const router = express.Router();
@@ -153,6 +154,30 @@ router.post('/admin/usuarios/:id/reiniciar', ...soloAdmin, verificarCsrf, (req, 
 
 // Mensajes de soporte de los clientes
 router.get('/admin/soporte', ...soloAdmin, (req, res) => res.send(views.adminSoporte(req, db.mensajesSoporte())));
+// Responder desde el panel: sale desde soporte@ (con Resend) y queda guardado; el cliente también lo ve en su panel
+router.post('/admin/soporte/:id/responder', ...soloAdmin, verificarCsrf, async (req, res) => {
+  const m = db.mensajeSoporte(Number(req.params.id));
+  if (!m) return res.redirect(303, '/admin/soporte');
+  const respuesta = String(req.body.respuesta || '').trim().slice(0, 5000);
+  if (respuesta.length < 2) return res.status(400).send(views.adminSoporte(req, db.mensajesSoporte(), { error: 'Escribe tu respuesta antes de enviarla.' }));
+  const soporteDe = config.soporte.email;
+  const original = (m.mensaje || '').split('\n').map((l) => `> ${l}`).join('\n');
+  try {
+    const enviado = await mailer.enviar({
+      to: m.email,
+      from: soporteDe ? `${config.marca.completa} · Soporte <${soporteDe}>` : undefined,
+      replyTo: soporteDe || config.superadminEmail || undefined,
+      subject: `Re: tu mensaje a soporte · ${config.marca.producto}`,
+      text: `${respuesta}\n\n— Soporte de ${config.marca.completa}\n${soporteDe || ''}\n\nTu mensaje:\n${original || '> (solicitud de pago)'}`,
+    });
+    if (!enviado) throw new Error('el correo no está configurado en el servidor');
+  } catch (err) {
+    return res.status(502).send(views.adminSoporte(req, db.mensajesSoporte(), { error: `No se pudo enviar la respuesta a ${m.email}: ${err.message}. No se marcó como respondido.`, borrador: { id: m.id, texto: respuesta } }));
+  }
+  db.responderSoporte(m.id, respuesta);
+  res.send(views.adminSoporte(req, db.mensajesSoporte(), { ok: `Respuesta enviada a ${m.email} desde ${soporteDe || 'tu correo'}.` }));
+});
+
 router.post('/admin/soporte/:id', ...soloAdmin, verificarCsrf, (req, res) => {
   db.marcarSoporte(Number(req.params.id), req.body.estado);
   res.send(views.adminSoporte(req, db.mensajesSoporte(), { ok: req.body.estado === 'respondido' ? 'Marcado como respondido.' : 'Marcado como nuevo.' }));

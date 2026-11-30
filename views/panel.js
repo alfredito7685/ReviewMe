@@ -581,18 +581,29 @@ function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', periodo, plan,
     <div class="hilos">${mensajes.map((m) => { const [t, c] = ESTADO_SOPORTE[m.estado] || ESTADO_SOPORTE.nuevo; return `
       <div class="hilo"><div class="hilo-cabeza"><b>${esc(tipos[m.tipo] || m.tipo)}</b><span class="${c}">${t}</span><small>${fecha(m.creado_en)}</small></div>
       ${m.periodo ? `<p class="pide">Pediste: <b>${PERIODOS[m.periodo]?.corto || esc(m.periodo)}</b> del plan <b>${esc(config.planes[m.plan]?.nombre || m.plan || '')}</b></p>` : ''}
-      ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}</div>`; }).join('')}</div></section>` : ''}
+      ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}
+      ${m.respuesta ? `<div class="respuesta"><small>Respuesta de soporte · ${fecha(m.respondido_en)}</small><p>${esc(m.respuesta)}</p></div>` : ''}</div>`; }).join('')}</div></section>` : ''}
 </section>`);
 }
 
 // ---------- Soporte (admin): bandeja de mensajes ----------
 const TEMAS_SOPORTE = { duda: 'Duda', mejora: 'Idea o mejora', pago: 'Pagos', problema: 'Algo no funciona', otro: 'Otro' };
-function adminSoporte(req, mensajes, { ok } = {}) {
+// Texto inicial de la respuesta: en pagos ya trae lo que pidió, solo falta el monto y cómo pagar
+function plantillaRespuesta(m) {
+  const nombre = String(m.nombre || '').trim();
+  if (m.periodo) {
+    return `Hola ${nombre}:\n\nGracias por escribirnos. Para ${PERIODOS[m.periodo]?.corto || m.periodo} del plan ${config.planes[m.plan]?.nombre || m.plan} el monto es de $____ MXN.\n\nPuedes pagar por: ____\n\nEn cuanto recibamos tu pago lo registramos y tu cuenta queda al día. Cualquier duda, responde a este correo.`;
+  }
+  return `Hola ${nombre}:\n\n`;
+}
+const linkGmail = (m) => `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(m.email)}&su=${encodeURIComponent('Re: tu mensaje a soporte · ' + config.marca.producto)}&body=${encodeURIComponent(plantillaRespuesta(m))}`;
+
+function adminSoporte(req, mensajes, { ok, error, borrador } = {}) {
   const nuevos = mensajes.filter((m) => m.estado === 'nuevo').length;
   return layout(req, 'Soporte', `
 <div class="titulo-fila"><div><p class="ceja">ReviewMe · Admin</p><h1>Soporte</h1>
   <p class="nota">${nuevos ? `<b>${nuevos} mensaje${nuevos === 1 ? '' : 's'} sin responder.</b> ` : 'Todo respondido. '}Los mensajes también llegan a ${esc(config.soporte.email || config.superadminEmail || 'tu correo')}.</p></div></div>
-${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+${ok ? `<p class="ok">${esc(ok)}</p>` : ''}${error ? `<div class="error">${esc(error)}</div>` : ''}
 ${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
   <article class="tarjeta hilo${m.estado === 'nuevo' ? ' nuevo' : ''}">
     <div class="hilo-cabeza">
@@ -606,11 +617,21 @@ ${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
       <a href="/admin/clientes/${m.usuario_id}">Ir a su ficha para registrar el pago →</a>
     </div>` : ''}
     ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}
-    <div class="hilo-acciones">
-      <a class="primario" href="mailto:${esc(m.email)}?subject=${encodeURIComponent('Re: ' + (TEMAS_SOPORTE[m.tipo] || 'Soporte') + ' · ReviewMe')}">${icono('correo')} Responder por correo</a>
-      <form method="post" action="/admin/soporte/${m.id}">${csrf(req)}<input type="hidden" name="estado" value="${m.estado === 'nuevo' ? 'respondido' : 'nuevo'}">
-        <button class="secundario">${m.estado === 'nuevo' ? 'Marcar como respondido' : 'Marcar como pendiente'}</button></form>
-    </div>
+    ${m.respuesta ? `<div class="respuesta"><small>Tu respuesta · ${fecha(m.respondido_en)}</small><p>${esc(m.respuesta)}</p></div>` : ''}
+    <details class="responder"${m.estado === 'nuevo' || borrador?.id === m.id ? ' open' : ''}>
+      <summary>${m.respuesta ? 'Responder de nuevo' : 'Responder aquí'}</summary>
+      <form method="post" action="/admin/soporte/${m.id}/responder">${csrf(req)}
+        <label class="sr" for="r${m.id}">Respuesta para ${esc(m.nombre)}</label>
+        <textarea id="r${m.id}" name="respuesta" rows="${m.periodo ? 8 : 4}" maxlength="5000" required>${esc(borrador?.id === m.id ? borrador.texto : plantillaRespuesta(m))}</textarea>
+        <div class="hilo-acciones">
+          <button class="primario">${icono('correo')} Enviar respuesta</button>
+          <a class="secundario" href="${esc(linkGmail(m))}" target="_blank" rel="noopener">Abrir en Gmail</a>
+        </div>
+        <small class="nota">Le llega a ${esc(m.email)} desde ${esc(config.soporte.email || 'tu correo')}. Si contesta, te llega a tu Gmail de soporte.</small>
+      </form>
+    </details>
+    <form class="marcar" method="post" action="/admin/soporte/${m.id}">${csrf(req)}<input type="hidden" name="estado" value="${m.estado === 'nuevo' ? 'respondido' : 'nuevo'}">
+      <button class="link">${m.estado === 'nuevo' ? 'Ya lo contesté por otro medio: marcar como respondido' : 'Marcar como pendiente'}</button></form>
   </article>`).join('')}</div>` : '<div class="tarjeta vacio"><h2>Sin mensajes todavía</h2><p>Cuando un cliente escriba desde «Soporte», aparece aquí.</p></div>'}`);
 }
 

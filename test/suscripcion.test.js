@@ -281,7 +281,8 @@ test('soporte: el cliente escribe (aunque esté suspendido), se guarda y el admi
   const adm = await (await admin('/admin/soporte')).text();
   assert.match(adm, /¿Cómo pago la renovación\?/);
   assert.match(adm, /class="burbuja"/);
-  assert.match(adm, /mailto:carlos@ejemplo\.com/);
+  assert.match(adm, /to=carlos%40ejemplo\.com/); // botón "Abrir en Gmail"
+  assert.match(adm, /el monto es de \$____ MXN/); // plantilla para pagos
   assert.match(adm, /Quiere pagar <b>3 meses<\/b> del plan <b>Profesional<\/b>/);
   assert.match(adm, /cambia de plan/);
   db.mensajesSoporte().filter((m) => m.estado === 'nuevo').slice(1).forEach((m) => db.marcarSoporte(m.id, 'respondido'));
@@ -308,4 +309,40 @@ test('pago trimestral: cada pago suma 3 meses y se avisa 7 días antes', async (
   assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'mensual', pagado_hasta: s.sumarDias(hoy, 6) }).estado, 'activa');
   c = await csrfDe(admin, `/admin/clientes/${cliente}`);
   await admin.form(`/admin/usuarios/${cliente}/plan`, { _csrf: c, plan: 'basico', ciclo: 'mensual' });
+});
+
+test('responder desde el panel: sale desde soporte@, se guarda y el cliente lo ve', async () => {
+  const mailer = require('../mailer');
+  const original = mailer.enviar;
+  const enviados = [];
+  mailer.enviar = async (c) => { enviados.push(c); return true; };
+  try {
+    const id = db.crearMensajeSoporte({ usuarioId: cliente, tipo: 'duda', mensaje: '¿Puedo cambiar mi logo?' });
+    let c = await csrfDe(admin, '/admin/soporte');
+    let r = await admin.form(`/admin/soporte/${id}/responder`, { _csrf: c, respuesta: '' });
+    assert.strictEqual(r.status, 400);
+    c = await csrfDe(admin, '/admin/soporte');
+    r = await admin.form(`/admin/soporte/${id}/responder`, { _csrf: c, respuesta: 'Hola Carlos: sí, en Editar negocio.' });
+    assert.strictEqual(r.status, 200);
+    assert.match(await r.text(), /Respuesta enviada a carlos@ejemplo\.com/);
+    const e = enviados.at(-1);
+    assert.strictEqual(e.to, 'carlos@ejemplo.com');
+    assert.match(e.text, /sí, en Editar negocio/);
+    assert.match(e.text, /> ¿Puedo cambiar mi logo\?/);
+    const m = db.mensajeSoporte(id);
+    assert.strictEqual(m.estado, 'respondido');
+    assert.strictEqual(m.respuesta, 'Hola Carlos: sí, en Editar negocio.');
+    fijar(30);
+    assert.match(await (await dueno('/panel/soporte')).text(), /Respuesta de soporte/);
+    // Si el correo falla, NO se marca como respondido y se conserva lo escrito
+    mailer.enviar = async () => { throw new Error('Resend respondió 500'); };
+    const id2 = db.crearMensajeSoporte({ usuarioId: cliente, tipo: 'duda', mensaje: 'Otra duda' });
+    c = await csrfDe(admin, '/admin/soporte');
+    r = await admin.form(`/admin/soporte/${id2}/responder`, { _csrf: c, respuesta: 'Texto que no se pierde' });
+    assert.strictEqual(r.status, 502);
+    assert.match(await r.text(), /Texto que no se pierde/);
+    assert.strictEqual(db.mensajeSoporte(id2).estado, 'nuevo');
+  } finally {
+    mailer.enviar = original;
+  }
 });

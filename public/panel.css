@@ -343,5 +343,16 @@ h2.sep { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--linea)
 .hilo.nuevo { border-left: 4px solid var(--indigo); }
 .hilo-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .hilo-acciones form { margin: 0; }
+.respuesta { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--verde); background: var(--ok-fondo); border-radius: 0 10px 10px 0; }
+.respuesta small { color: var(--ok-texto); font-weight: 600; }
+.respuesta p { margin: 4px 0 0; color: var(--tinta); }
+.responder { margin-top: 12px; }
+.responder summary { cursor: pointer; font-weight: 600; color: var(--enlace); font-size: 14px; }
+.responder[open] summary { margin-bottom: 8px; }
+.responder textarea { margin-bottom: 0; }
+.responder .hilo-acciones { margin-top: 10px; }
+.responder .nota { display: block; margin-top: 6px; }
+.marcar { margin: 10px 0 0; }
+.marcar .link { font-size: 13px; }
 .aviso-pago a { color: inherit; font-weight: 600; }
 @media (max-width: 400px) { .marca-texto { display: none; } }

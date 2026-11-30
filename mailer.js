@@ -27,7 +27,7 @@ async function enviarResend(correo) {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.resend.apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: config.resend.from,
+      from: correo.from || config.resend.from,
       to: lista(correo.to), // todos juntos: cada quien ve que los demás también lo recibieron
       subject: correo.subject,
       text: correo.text,
