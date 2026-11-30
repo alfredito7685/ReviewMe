@@ -48,6 +48,7 @@ before(async () => {
 after(() => { server.close(); db.cerrar(); });
 
 const fijar = (dias) => db.fijarPagadoHasta(cliente, s.sumarDias(hoy, dias));
+const views = require('../views/panel');
 const cod = (id, accion) => s.codigoConfirmar(db.usuarioPorId(id), accion);
 const csrfDe = async (c, ruta) => (await (await c(ruta)).text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
 
@@ -423,4 +424,42 @@ test('soporte «Borrar mi cuenta»: pide motivo y qué quiere, no borra nada y e
   assert.match(adm, /Quiere <b>borrar<\/b> su cuenta/);
   assert.match(adm, /Es muy caro para mí/);
   assert.match(adm, /suspender o eliminar/);
+});
+
+test('al registrar un pago (con la casilla) le llega un comprobante con plan, cobro, periodo y próximo pago', async () => {
+  const mailer = require('../mailer');
+  const original = mailer.enviar;
+  const enviados = [];
+  mailer.enviar = async (c) => { enviados.push(c); return true; };
+  try {
+    const id = db.crearUsuario({ nombre: 'Comprobante', email: 'compro@ejemplo.com', passHash: hashPassword('compro-1234'), plan: 'profesional' });
+    db.fijarCiclo(id, 'anual');
+    db.fijarPagadoHasta(id, s.sumarDias(hoy, 10));
+    let c = await csrfDe(admin, `/admin/clientes/${id}`);
+    let r = await admin.form(`/admin/usuarios/${id}/pago`, { _csrf: c, confirmar: cod(id, 'pago'), avisar: '1' });
+    assert.match(await r.text(), /Le avisamos por correo a compro@ejemplo\.com/);
+    const fin = s.sumarMeses(s.sumarDias(hoy, 10), 12);
+    const e = enviados.at(-1);
+    assert.strictEqual(e.to, 'compro@ejemplo.com');
+    assert.match(e.subject, /Pago recibido/);
+    assert.match(e.text, /Plan: Profesional/);
+    assert.match(e.text, /Forma de cobro: Anual/);
+    assert.match(e.text, /Pagaste: 1 año/);
+    assert.match(e.text, new RegExp(`al ${views.fechaCorta(fin)}`));
+    assert.match(e.text, /15 días antes/);
+    assert.match(e.text, /\/panel\/cuenta/);
+    // Sin la casilla no se manda nada
+    c = await csrfDe(admin, `/admin/clientes/${id}`);
+    await admin.form(`/admin/usuarios/${id}/pago`, { _csrf: c, confirmar: cod(id, 'pago') });
+    assert.strictEqual(enviados.length, 1);
+    // Fecha a mano y reiniciar también pueden avisar
+    c = await csrfDe(admin, `/admin/clientes/${id}`);
+    await admin.form(`/admin/usuarios/${id}/vence`, { _csrf: c, confirmar: cod(id, 'vence'), pagado_hasta: '2031-03-15', avisar: '1' });
+    assert.match(enviados.at(-1).text, /vence el: 15 mar 2031/);
+    c = await csrfDe(admin, `/admin/clientes/${id}`);
+    await admin.form(`/admin/usuarios/${id}/reiniciar`, { _csrf: c, periodo: 'mensual', confirmar: s.codigoReinicio(db.usuarioPorId(id)), avisar: '1' });
+    assert.match(enviados.at(-1).text, /nuevo periodo empieza hoy/);
+  } finally {
+    mailer.enviar = original;
+  }
 });

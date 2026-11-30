@@ -122,7 +122,7 @@ router.get('/admin/clientes/:id', ...soloAdmin, (req, res) => {
 });
 
 // Registrar un pago: +1 mes o +1 año (según su ciclo, o el que se elija) desde su vencimiento; si ya estaba suspendida, desde hoy
-router.post('/admin/usuarios/:id/pago', ...soloAdmin, verificarCsrf, (req, res) => {
+router.post('/admin/usuarios/:id/pago', ...soloAdmin, verificarCsrf, async (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
   if (String(req.body.confirmar || '').trim() !== suscripcion.codigoConfirmar(u, 'pago')) {
@@ -130,13 +130,17 @@ router.post('/admin/usuarios/:id/pago', ...soloAdmin, verificarCsrf, (req, res) 
   }
   const p = suscripcion.PERIODOS[req.body.periodo];
   const meses = p ? p.meses : suscripcion.mesesDelCiclo(u);
+  const antes = suscripcion.estado(u).estado;
   const nueva = suscripcion.registrarPago(u, meses);
   const texto = Object.values(suscripcion.PERIODOS).find((x) => x.meses === meses)?.corto || `${meses} meses`;
-  res.send(vistaCliente(req, u, { ok: `Pago registrado (${texto}). ${u.nombre} queda pagado hasta el ${views.fechaCorta(nueva)}.` }));
+  const aviso = await avisarCliente(req, u, textoSuscripcion(db.usuarioPorId(u.id), {
+    tipo: 'pago', inicio: suscripcion.sumarMeses(nueva, -meses), fin: nueva, pagado: texto, reactivada: antes === 'suspendida' || antes === 'gracia',
+  }));
+  res.send(vistaCliente(req, u, { ok: `Pago registrado (${texto}). ${u.nombre} queda pagado hasta el ${views.fechaCorta(nueva)}.${aviso}` }));
 });
 
 // Fijar la fecha a mano (vacío = sin vencimiento)
-router.post('/admin/usuarios/:id/vence', ...soloAdmin, verificarCsrf, (req, res) => {
+router.post('/admin/usuarios/:id/vence', ...soloAdmin, verificarCsrf, async (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
   if (String(req.body.confirmar || '').trim() !== suscripcion.codigoConfirmar(u, 'vence')) {
@@ -145,11 +149,12 @@ router.post('/admin/usuarios/:id/vence', ...soloAdmin, verificarCsrf, (req, res)
   const f = String(req.body.pagado_hasta || '').trim();
   if (f && !suscripcion.FECHA_RE.test(f)) return res.status(400).send(vistaCliente(req, u, { errores: ['La fecha no es válida.'] }));
   db.fijarPagadoHasta(u.id, f || null);
-  res.send(vistaCliente(req, u, { ok: f ? `Listo: pagado hasta el ${views.fechaCorta(f)}.` : 'Listo: esta cuenta ya no vence.' }));
+  const aviso = await avisarCliente(req, u, textoSuscripcion(db.usuarioPorId(u.id), { tipo: 'fecha', fin: f || null }));
+  res.send(vistaCliente(req, u, { ok: (f ? `Listo: pagado hasta el ${views.fechaCorta(f)}.` : 'Listo: esta cuenta ya no vence.') + aviso }));
 });
 
 // Reiniciar la suscripción desde hoy. Pide escribir un código de 4 cifras que se muestra en su ficha.
-router.post('/admin/usuarios/:id/reiniciar', ...soloAdmin, verificarCsrf, (req, res) => {
+router.post('/admin/usuarios/:id/reiniciar', ...soloAdmin, verificarCsrf, async (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
   if (String(req.body.confirmar || '').trim() !== suscripcion.codigoReinicio(u)) {
@@ -157,7 +162,8 @@ router.post('/admin/usuarios/:id/reiniciar', ...soloAdmin, verificarCsrf, (req, 
   }
   const p = suscripcion.PERIODOS[suscripcion.periodo(req.body.periodo)];
   const nueva = suscripcion.reiniciar(u, p.meses);
-  res.send(vistaCliente(req, u, { ok: `Suscripción reiniciada: ${u.nombre} queda pagado de hoy al ${views.fechaCorta(nueva)} (${p.corto}).` }));
+  const aviso = await avisarCliente(req, u, textoSuscripcion(db.usuarioPorId(u.id), { tipo: 'reinicio', inicio: suscripcion.hoy(), fin: nueva, pagado: p.corto }));
+  res.send(vistaCliente(req, u, { ok: `Suscripción reiniciada: ${u.nombre} queda pagado de hoy al ${views.fechaCorta(nueva)} (${p.corto}).${aviso}` }));
 });
 
 // Mensajes de soporte de los clientes
@@ -210,6 +216,34 @@ function textoAviso(u, accion) {
     text: `Hola ${u.nombre}:\n\nTu cuenta de ${producto} (${u.email}) fue eliminada junto con tus negocios, calificaciones y quejas. El link y el código QR de tus negocios ya no funcionan.\n\nGracias por haber usado ${producto}. Si fue un error o algún día quieres volver, ${contacto}.${firma}`,
   };
 }
+// Comprobante para el cliente cuando cambia su suscripción: plan, cobro, periodo y próximo pago, para que no le quede duda
+function textoSuscripcion(u, { tipo, inicio, fin, pagado, reactivada }) {
+  const producto = config.marca.producto;
+  const sop = config.soporte.email;
+  const pl = config.planes[u.plan] || { nombre: u.plan, negocios: 1 };
+  const ciclo = suscripcion.PERIODOS[suscripcion.periodo(u.ciclo)];
+  const f = views.fechaCorta;
+  const negocios = pl.negocios === Infinity ? 'negocios ilimitados' : `hasta ${pl.negocios} negocio${pl.negocios === 1 ? '' : 's'}`;
+  const resumen = [
+    `• Plan: ${pl.nombre} (${negocios})`,
+    `• Forma de cobro: ${ciclo.nombre} (cada ${ciclo.corto})`,
+    ...(pagado ? [`• ${tipo === 'pago' ? 'Pagaste' : 'Periodo'}: ${pagado}`] : []),
+    ...(fin ? [inicio ? `• Tu periodo: del ${f(inicio)} al ${f(fin)}` : `• Tu cuenta vence el: ${f(fin)}`,
+      `• Próximo pago: antes del ${f(fin)}. Te avisamos por correo ${suscripcion.diasAvisoDe(u.ciclo)} días antes.`]
+      : ['• Tu cuenta no tiene fecha de vencimiento.']),
+  ].join('\n');
+  const intro = tipo === 'pago' ? '¡Gracias por tu pago! Ya quedó registrado y aplicado a tu cuenta. Este es tu resumen:'
+    : tipo === 'reinicio' ? 'Actualizamos tu suscripción: tu nuevo periodo empieza hoy. Este es tu resumen:'
+    : 'Actualizamos la fecha de tu suscripción. Este es tu resumen:';
+  const estadoTxt = reactivada ? 'Tu cuenta ya está activa otra vez: tu link y tu código QR vuelven a funcionar.'
+    : 'Tu link y tu código QR siguen funcionando con normalidad. No tienes que hacer nada más.';
+  return {
+    subject: tipo === 'pago' ? `Pago recibido: tu cuenta de ${producto} está al día${fin ? ` hasta el ${f(fin)}` : ''}`
+      : `Tu suscripción de ${producto} se actualizó${fin ? `: vence el ${f(fin)}` : ''}`,
+    text: `Hola ${u.nombre}:\n\n${intro}\n\n${resumen}\n\n${estadoTxt}\n\nPuedes ver tu suscripción cuando quieras en «Mi cuenta»:\n${config.baseUrl}/panel/cuenta\n\n¿Alguna duda? Responde a este correo${sop ? ` o escríbenos a ${sop}` : ''}.\n\n— Equipo de ${config.marca.completa}`,
+  };
+}
+
 async function avisarCliente(req, u, accion) {
   if (req.body.avisar !== '1') return '';
   const sop = config.soporte.email;
@@ -218,7 +252,7 @@ async function avisarCliente(req, u, accion) {
       to: u.email,
       from: sop ? `${config.marca.completa} · Soporte <${sop}>` : undefined,
       replyTo: sop || config.superadminEmail || undefined,
-      ...textoAviso(u, accion),
+      ...(typeof accion === 'string' ? textoAviso(u, accion) : accion),
     });
     return enviado ? ` Le avisamos por correo a ${u.email}.` : ' (No se mandó correo: el envío no está configurado.)';
   } catch (err) {
@@ -258,4 +292,5 @@ router.post('/admin/usuarios/:id/plan', ...soloAdmin, verificarCsrf, (req, res) 
   res.send(vistaCliente(req, u, { ok: `Guardado: plan ${config.planes[n.plan]?.nombre || n.plan}, cobro ${suscripcion.PERIODOS[suscripcion.periodo(n.ciclo)].nombre.toLowerCase()}. El botón de pago ahora suma ${suscripcion.PERIODOS[suscripcion.periodo(n.ciclo)].corto}.` }));
 });
 
+router.textoSuscripcion = textoSuscripcion; // para pruebas
 module.exports = router;

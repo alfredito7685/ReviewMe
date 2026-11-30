@@ -504,6 +504,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
       <p class="nota">Al registrar el pago suma <b>${PERIODOS[ciclo].corto}</b> y queda pagado hasta el <b>${esc(fechaCorta(siPaga))}</b>.</p>
       <label>Para registrarlo, escribe este código: <span class="codigo">${esc(codigos.pago)}</span>
         <input name="confirmar" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
+      <label class="check"><input type="checkbox" name="avisar" value="1" checked> Enviarle comprobante por correo <small>(gasta 1 correo de Resend)</small></label>
       <button class="primario ancho">Registrar pago (+${PERIODOS[ciclo].corto})</button></form>
     <details class="mas">
       <summary>Cambiar la fecha de vencimiento a mano</summary>
@@ -520,6 +521,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
         <label>Nueva fecha de vencimiento<input type="date" name="pagado_hasta" value="${esc(u.pagado_hasta || '')}"></label>
         <label>Para confirmar, escribe este código: <span class="codigo">${esc(codigos.vence)}</span>
           <input name="confirmar" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
+        <label class="check"><input type="checkbox" name="avisar" value="1" checked> Enviarle comprobante por correo <small>(gasta 1 correo de Resend)</small></label>
         <button class="secundario">Guardar fecha</button></form>
     </details>
     <details class="mas reiniciar">
@@ -530,6 +532,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
           <span><b>${p.corto}</b><small>Hoy → ${esc(fechaCorta(reinicio[k]))}</small></span></label>`).join('')}</div>
         <label>Para confirmar, escribe este código: <span class="codigo">${esc(codigo)}</span>
           <input name="confirmar" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
+        <label class="check"><input type="checkbox" name="avisar" value="1" checked> Enviarle comprobante por correo <small>(gasta 1 correo de Resend)</small></label>
         <button class="secundario aviso-btn">Reiniciar suscripción</button>
       </form>
     </details>
