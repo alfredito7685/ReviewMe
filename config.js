@@ -36,6 +36,7 @@ const config = {
     diasIniciales: Number(process.env.DIAS_INICIALES) || 30, // días pagados al crear una cuenta
     diasGracia: process.env.DIAS_GRACIA !== undefined && process.env.DIAS_GRACIA !== '' ? Number(process.env.DIAS_GRACIA) : 3,
     diasAviso: 5, // se avisa al dueño estos días antes de que venza
+    diasAvisoAnual: 15, // en planes anuales se avisa con más tiempo
     contacto: process.env.CONTACTO_PAGOS || '', // cómo pagar/contactarte (WhatsApp, correo...). Vacío = SUPERADMIN_EMAIL
   },
 

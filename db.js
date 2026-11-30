@@ -81,9 +81,13 @@ if (!columnas.includes('alerta_error')) db.exec('ALTER TABLE quejas ADD COLUMN a
 if (!columnas.includes('alerta_intentos')) db.exec('ALTER TABLE quejas ADD COLUMN alerta_intentos INTEGER NOT NULL DEFAULT 0');
 const colUsuarios = db.prepare('PRAGMA table_info(usuarios)').all().map((c) => c.name);
 // pagado_hasta: último día pagado (AAAA-MM-DD). NULL = sin vencimiento.
-for (const col of ['pagado_hasta', 'aviso_vence', 'aviso_suspension']) {
+for (const col of ['pagado_hasta', 'aviso_vence', 'aviso_suspension', 'ultimo_acceso']) {
   if (!colUsuarios.includes(col)) db.exec(`ALTER TABLE usuarios ADD COLUMN ${col} TEXT`);
 }
+// ciclo de cobro: 'mensual' o 'anual' (al registrar un pago se suma 1 mes o 1 año)
+// suspendido: suspensión manual del admin (independiente del pago)
+if (!colUsuarios.includes('suspendido')) db.exec('ALTER TABLE usuarios ADD COLUMN suspendido INTEGER NOT NULL DEFAULT 0');
+if (!colUsuarios.includes('ciclo')) db.exec("ALTER TABLE usuarios ADD COLUMN ciclo TEXT NOT NULL DEFAULT 'mensual'");
 
 const q = (sql) => db.prepare(sql);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -106,10 +110,25 @@ const COLUMNAS_NEGOCIO = ['nombre', 'correo', 'google_url', 'logo', 'banner', 'c
 
 module.exports = {
   // ----- Usuarios -----
-  crearUsuario({ nombre, email, passHash, plan = 'basico', pagadoHasta = null }) {
-    return Number(q('INSERT INTO usuarios (nombre, email, pass_hash, plan, pagado_hasta) VALUES (?, ?, ?, ?, ?)')
-      .run(nombre, email.toLowerCase(), passHash, plan, pagadoHasta).lastInsertRowid);
+  crearUsuario({ nombre, email, passHash, plan = 'basico', pagadoHasta = null, ciclo = 'mensual' }) {
+    return Number(q('INSERT INTO usuarios (nombre, email, pass_hash, plan, pagado_hasta, ciclo) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(nombre, email.toLowerCase(), passHash, plan, pagadoHasta, ciclo === 'anual' ? 'anual' : 'mensual').lastInsertRowid);
   },
+  fijarSuspendido: (id, si) => {
+    q('UPDATE usuarios SET suspendido = ? WHERE id = ?').run(si ? 1 : 0, id);
+    if (si) q('DELETE FROM sesiones WHERE usuario_id = ?').run(id); // lo saca del panel en ese momento
+  },
+  // Borra la cuenta y TODO lo suyo (negocios, calificaciones, quejas, sesiones). Devuelve los archivos a borrar.
+  borrarUsuario(id) {
+    const negocios = q('SELECT id, logo, banner FROM negocios WHERE usuario_id = ?').all(id);
+    const archivos = negocios.flatMap((n) => [n.logo, n.banner].filter(Boolean).map((f) => ({ nombre: f, privado: false })));
+    for (const n of negocios) {
+      q('SELECT foto FROM quejas WHERE negocio_id = ? AND foto IS NOT NULL').all(n.id).forEach((x) => archivos.push({ nombre: x.foto, privado: true }));
+    }
+    q('DELETE FROM usuarios WHERE id = ?').run(id);
+    return archivos;
+  },
+  fijarCiclo: (id, ciclo) => q('UPDATE usuarios SET ciclo = ? WHERE id = ?').run(ciclo === 'anual' ? 'anual' : 'mensual', id),
   // Suscripción: último día pagado (o null = sin vencimiento). Al cambiarla se reinician los avisos.
   fijarPagadoHasta: (id, fecha) => q('UPDATE usuarios SET pagado_hasta = ?, aviso_vence = NULL, aviso_suspension = NULL WHERE id = ?').run(fecha, id),
   marcarAviso: (id, tipo, valor) => q(`UPDATE usuarios SET ${tipo === 'vence' ? 'aviso_vence' : 'aviso_suspension'} = ? WHERE id = ?`).run(valor, id),
@@ -117,7 +136,12 @@ module.exports = {
   usuarioPorEmail: (email) => q('SELECT * FROM usuarios WHERE email = ?').get(String(email).toLowerCase()),
   usuarioPorId: (id) => q('SELECT * FROM usuarios WHERE id = ?').get(id),
   contarUsuarios: () => q('SELECT COUNT(*) AS n FROM usuarios').get().n,
-  listarUsuarios: () => q(`SELECT u.*, (SELECT COUNT(*) FROM negocios WHERE usuario_id = u.id) AS negocios
+  // Con datos de uso para el panel de admin: negocios, calificaciones y quejas pendientes
+  listarUsuarios: () => q(`SELECT u.*,
+      (SELECT COUNT(*) FROM negocios WHERE usuario_id = u.id) AS negocios,
+      (SELECT COUNT(*) FROM calificaciones c JOIN negocios n ON n.id = c.negocio_id WHERE n.usuario_id = u.id) AS calificaciones,
+      (SELECT COUNT(*) FROM calificaciones c JOIN negocios n ON n.id = c.negocio_id WHERE n.usuario_id = u.id AND c.creada_en >= datetime('now', '-30 days')) AS calificaciones_30d,
+      (SELECT COUNT(*) FROM quejas x JOIN negocios n ON n.id = x.negocio_id WHERE n.usuario_id = u.id AND x.estado = 'pendiente') AS pendientes
     FROM usuarios u ORDER BY u.id DESC`).all(),
   cambiarPlan: (id, plan) => q('UPDATE usuarios SET plan = ? WHERE id = ?').run(plan, id),
   cambiarPassword: (id, passHash) => {
@@ -131,6 +155,7 @@ module.exports = {
     const csrf = crypto.randomBytes(24).toString('hex');
     const expira = new Date(Date.now() + 30 * 864e5).toISOString();
     q('INSERT INTO sesiones (token_hash, usuario_id, csrf, expira) VALUES (?, ?, ?, ?)').run(sha(token), usuarioId, csrf, expira);
+    q("UPDATE usuarios SET ultimo_acceso = datetime('now') WHERE id = ?").run(usuarioId);
     q("DELETE FROM sesiones WHERE expira < ?").run(new Date().toISOString());
     return token;
   },

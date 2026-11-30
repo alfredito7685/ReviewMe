@@ -15,6 +15,7 @@ const ICONOS = {
   negocios: '<path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/>',
   cuentas: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4.8a3.2 3.2 0 0 1 0 6.4"/><path d="M18.5 14.4A6 6 0 0 1 21 20"/>',
   salir: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m10 17-5-5 5-5"/><path d="M5 12h11"/>',
+  nueva: '<circle cx="10" cy="8" r="3.4"/><path d="M3.5 20a6.5 6.5 0 0 1 11-4.7"/><path d="M18 14v6M15 17h6"/>',
   entrar: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m11 7 5 5-5 5"/><path d="M16 12H4"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
   luna: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/>',
@@ -24,15 +25,16 @@ const icono = (n) => `<svg class="ico" width="18" height="18" viewBox="0 0 24 24
 function layout(req, titulo, cuerpo, scripts = []) {
   const u = req?.usuario;
   const ruta = String(req?.originalUrl || req?.path || '').split('?')[0];
-  const seccion = ruta.startsWith('/admin') ? 'cuentas' : ruta.startsWith('/panel/cuenta') ? 'cuenta'
+  const seccion = ruta.startsWith('/admin/nueva') || ruta.startsWith('/admin/usuarios') && req?.method === 'POST' && !/\/admin\/usuarios\/\d/.test(ruta) ? 'nueva' : ruta.startsWith('/admin') ? 'cuentas' : ruta.startsWith('/panel/cuenta') ? 'cuenta'
     : ruta.startsWith('/panel') ? 'negocios' : ruta.startsWith('/entrar') ? 'entrar' : ruta.startsWith('/registro') ? 'registro' : '';
   const item = (clave, href, contenido, clase = 'menu-item') =>
     `<a class="${clase}${seccion === clave ? ' activo' : ''}" href="${href}"${seccion === clave ? ' aria-current="page"' : ''}>${contenido}</a>`;
   const inicial = esc(String(u?.nombre || u?.email || '?').trim().charAt(0).toUpperCase());
   const menu = u ? `
   <nav class="menu" aria-label="Menú principal">
-    ${item('negocios', '/panel', `${icono('negocios')}<span class="etq">Mis negocios</span>`)}
-    ${u.superadmin ? item('cuentas', '/admin', `${icono('cuentas')}<span class="etq">Cuentas</span>`) : ''}
+    ${u.superadmin
+    ? `${item('cuentas', '/admin', `${icono('cuentas')}<span class="etq">Clientes</span>`)}${item('nueva', '/admin/nueva', `${icono('nueva')}<span class="etq">Nueva cuenta</span>`)}`
+    : item('negocios', '/panel', `${icono('negocios')}<span class="etq">Mis negocios</span>`)}
     ${item('cuenta', '/panel/cuenta', `<span class="avatar" aria-hidden="true">${inicial}</span><span class="etq">Mi cuenta</span>`)}
   </nav>
   <form class="salir" method="post" action="/salir">${csrf(req)}<button class="boton-salir" title="Cerrar sesión">${icono('salir')}<span class="etq">Salir</span></button></form>` : `
@@ -42,7 +44,7 @@ function layout(req, titulo, cuerpo, scripts = []) {
   </nav>`;
   return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
 <header class="barra">
-  <a class="marca" href="${u ? '/panel' : '/'}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span><span class="marca-texto">ReviewMe<small>by StarTap</small></span></a>
+  <a class="marca" href="${u ? (u.superadmin ? '/admin' : '/panel') : '/'}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span><span class="marca-texto">ReviewMe<small>by StarTap</small></span></a>
   <div class="barra-derecha">${menu}
     <button type="button" class="boton-tema" data-tema-boton aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro"><span class="ico-luna">${icono('luna')}</span><span class="ico-sol">${icono('sol')}</span></button>
   </div>
@@ -70,8 +72,9 @@ function suspendida(req, e, contacto) {
   return layout(req, 'Cuenta suspendida', `
 <section class="angosto centro">
   <h1>Tu cuenta está suspendida</h1>
-  <p>Tu suscripción venció el <b>${esc(fechaCorta(e.vence))}</b>. Mientras tanto, el link y el código QR de tus negocios muestran "no disponible".</p>
-  <p>Tus negocios, calificaciones y quejas <b>están guardados</b>. En cuanto se registre tu pago, todo vuelve a funcionar al instante.</p>
+  ${e.manual ? '<p>Tu cuenta está pausada por el momento. Mientras tanto, el link y el código QR de tus negocios muestran "no disponible".</p>'
+    : `<p>Tu suscripción venció el <b>${esc(fechaCorta(e.vence))}</b>. Mientras tanto, el link y el código QR de tus negocios muestran "no disponible".</p>`}
+  <p>Tus negocios, calificaciones y quejas <b>están guardados</b>. En cuanto se reactive, todo vuelve a funcionar al instante.</p>
   <p class="tarjeta">Para pagar o reactivar tu cuenta: <b>${esc(contacto)}</b></p>
 </section>`);
 }
@@ -315,40 +318,187 @@ const ESTADOS = {
   suspendida: ['Suspendida', 'pill alerta'],
 };
 
-function admin(req, usuarios, { errores: e = [], ok } = {}) {
-  const opcionesPlan = (actual) => Object.entries(config.planes)
-    .map(([k, p]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${esc(p.nombre)} (${limiteTxt(p.negocios)})</option>`).join('');
-  return layout(req, 'Cuentas', `
-<h1>Cuentas de clientes</h1>
-${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
-<div class="dos-col">
-<form class="tarjeta" method="post" action="/admin/usuarios">${csrf(req)}
-  <h2>Crear cuenta para un cliente</h2>
-  <label>Nombre<input name="nombre" required maxlength="100"></label>
-  <label>Correo<input type="email" name="email" required maxlength="150"></label>
-  <label>Contraseña temporal (mínimo 8)<input name="password" required minlength="8"></label>
-  <label>Plan<select name="plan">${opcionesPlan('basico')}</select></label>
-  <label>Pagado hasta<input type="date" name="pagado_hasta" value="${esc(req.fechaInicialPago || '')}">
-    <small>Último día pagado. Déjalo vacío para que no venza.</small></label>
-  <button class="primario">Crear cuenta</button>
-</form>
-<div class="tarjeta"><h2>Planes</h2>${Object.values(config.planes).map((p) => `<p><b>${esc(p.nombre)}</b>: ${limiteTxt(p.negocios)} negocio(s)</p>`).join('')}
-<p class="nota">El cobro se hace fuera del sistema. Cuando un cliente te pague, dale <b>«+1 mes»</b>. Si llega su fecha sin pago,
-tiene ${config.suscripcion.diasGracia} día(s) de gracia y luego su cuenta se suspende sola (su link y su QR muestran "no disponible").
-Nada se borra: al registrar el pago se reactiva al instante.</p></div>
+const CICLOS = { mensual: 'Mensual', anual: 'Anual' };
+const nombrePlan = (k) => esc(config.planes[k]?.nombre || k);
+const opcionesPlan = (actual) => Object.entries(config.planes)
+  .map(([k, p]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${esc(p.nombre)} · ${limiteTxt(p.negocios)} negocio${p.negocios === 1 ? '' : 's'}</option>`).join('');
+const inicialDe = (u) => esc(String(u.nombre || u.email || '?').trim().charAt(0).toUpperCase());
+const hace = (s) => {
+  if (!s) return 'Nunca ha entrado';
+  const dias = Math.floor((Date.now() - new Date(String(s).replace(' ', 'T') + 'Z').getTime()) / 864e5);
+  return dias <= 0 ? 'Entró hoy' : dias === 1 ? 'Entró ayer' : `Entró hace ${dias} días`;
+};
+// Texto corto del vencimiento: "en 12 días", "hoy", "hace 3 días"
+function venceTxt(e) {
+  if (e.estado === 'sin_vencimiento') return '<span class="suave">No vence</span>';
+  const f = esc(fechaCorta(e.vence));
+  if (e.estado === 'activa' || e.estado === 'por_vencer') return `${f}<small>${e.dias === 0 ? 'vence hoy' : `en ${e.dias} día${e.dias === 1 ? '' : 's'}`}</small>`;
+  if (e.estado === 'gracia') return `${f}<small>se suspende en ${e.dias} día${e.dias === 1 ? '' : 's'}</small>`;
+  if (e.manual) return '<span class="suave">—</span><small>suspendida a mano</small>';
+  return `${f}<small>suspendida</small>`;
+}
+const estadoPill = (e) => { const [txt, cls] = ESTADOS[e.estado]; return `<span class="${cls}">${txt}</span>`; };
+const grupoEstado = (e) => (e.estado === 'gracia' || e.estado === 'suspendida' ? 'vencidas' : e.estado === 'por_vencer' ? 'por_vencer' : 'activas');
+
+// ---------- Admin: lista de clientes ----------
+function adminClientes(req, usuarios, { ok } = {}) {
+  const n = (f) => usuarios.filter(f).length;
+  const vencidas = n((u) => ['gracia', 'suspendida'].includes(u.suscripcion.estado));
+  const negocios = usuarios.reduce((t, u) => t + u.negocios, 0);
+  const calif30 = usuarios.reduce((t, u) => t + (u.calificaciones_30d || 0), 0);
+  const filtros = [['todos', 'Todos', usuarios.length], ['activas', 'Al corriente', n((u) => grupoEstado(u.suscripcion) === 'activas')],
+    ['por_vencer', 'Por vencer', n((u) => u.suscripcion.estado === 'por_vencer')], ['vencidas', 'Vencidas', vencidas],
+    ['anual', 'Anuales', n((u) => u.ciclo === 'anual')]];
+  return layout(req, 'Clientes', `
+<div class="titulo-fila">
+  <div><p class="ceja">ReviewMe · Admin</p><h1>Clientes</h1><p class="nota">Quién está usando ReviewMe y cómo va su suscripción.</p></div>
+  <a class="primario" href="/admin/nueva">+ Nueva cuenta</a>
 </div>
-<section class="tarjeta"><div class="tabla"><table class="stack">
-<thead><tr><th>Cliente</th><th>Correo</th><th>Negocios</th><th>Plan</th><th>Suscripción</th><th>Pago</th></tr></thead>
-<tbody>${usuarios.map((u) => {
-    const [txt, cls] = ESTADOS[u.suscripcion.estado];
-    const esAdmin = u.email === config.superadminEmail;
-    return `<tr><td>${esc(u.nombre)}<br><small>Alta: ${fecha(u.creado_en, false)}</small></td><td>${esc(u.email)}</td><td>${u.negocios}</td>
-<td><form class="en-linea" method="post" action="/admin/usuarios/${u.id}/plan">${csrf(req)}<select name="plan">${opcionesPlan(u.plan)}</select><button class="secundario">Guardar</button></form></td>
-<td><span class="${cls}">${txt}</span>${u.pagado_hasta ? `<br><small>Pagado hasta ${esc(fechaCorta(u.pagado_hasta))}</small>` : ''}</td>
-<td>${esAdmin ? '<small>Tu cuenta no vence</small>' : `<form class="en-linea" method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}<button class="primario">+1 mes</button></form>
-<form class="en-linea" method="post" action="/admin/usuarios/${u.id}/vence">${csrf(req)}<input type="date" name="pagado_hasta" value="${esc(u.pagado_hasta || '')}" aria-label="Pagado hasta"><button class="secundario">Fijar fecha</button></form>`}</td></tr>`;
-  }).join('')}</tbody>
-</table></div></section>`);
+${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+<div class="kpis seis">
+  <div class="kpi"><b>${usuarios.length}</b><span>Clientes</span></div>
+  <div class="kpi ok"><b>${n((u) => ['activa', 'sin_vencimiento'].includes(u.suscripcion.estado))}</b><span>Al corriente</span></div>
+  <div class="kpi aviso"><b>${n((u) => u.suscripcion.estado === 'por_vencer')}</b><span>Por vencer</span></div>
+  <div class="kpi${vencidas ? ' alerta' : ''}"><b>${vencidas}</b><span>Vencidas o suspendidas</span></div>
+  <div class="kpi"><b>${negocios}</b><span>Negocios en total</span></div>
+  <div class="kpi"><b>${calif30}</b><span>Calificaciones (30 días)</span></div>
+</div>
+<section class="tarjeta clientes" data-clientes>
+  <div class="clientes-herramientas">
+    <label class="buscador"><span class="sr">Buscar cliente</span><input type="search" placeholder="Buscar por nombre o correo" data-buscar-cliente></label>
+    <div class="filtros" role="group" aria-label="Filtrar clientes">${filtros.map(([k, t, c], i) =>
+      `<button type="button" class="filtro${i === 0 ? ' activo' : ''}" data-filtro="${k}" aria-pressed="${i === 0}">${t} <span>${c}</span></button>`).join('')}</div>
+  </div>
+  ${usuarios.length ? `<div class="lista-clientes">
+  <div class="fila-cliente encabezado" aria-hidden="true"><span>Cliente</span><span>Plan</span><span>Uso</span><span>Vence</span><span>Estado</span><span></span></div>
+  ${usuarios.map((u) => `<a class="fila-cliente" href="/admin/clientes/${u.id}" data-texto="${esc(`${u.nombre} ${u.email}`.toLowerCase())}" data-grupo="${grupoEstado(u.suscripcion)}" data-ciclo="${esc(u.ciclo || 'mensual')}">
+    <span class="cli"><span class="avatar grande" aria-hidden="true">${inicialDe(u)}</span><span><b>${esc(u.nombre)}</b><small>${esc(u.email)}</small></span></span>
+    <span class="dato"><b>${nombrePlan(u.plan)}</b><small>${CICLOS[u.ciclo] || 'Mensual'}</small></span>
+    <span class="dato"><b>${u.negocios} negocio${u.negocios === 1 ? '' : 's'}</b><small>${u.calificaciones} calificaciones${u.pendientes ? ` · <i class="rojo">${u.pendientes} pendiente${u.pendientes === 1 ? '' : 's'}</i>` : ''}</small></span>
+    <span class="dato">${venceTxt(u.suscripcion)}</span>
+    <span>${estadoPill(u.suscripcion)}</span>
+    <span class="flecha-fila" aria-hidden="true">›</span>
+  </a>`).join('')}
+  <p class="vacio-filtro" hidden>Ningún cliente coincide con la búsqueda.</p>
+  </div>` : '<div class="vacio"><h2>Aún no tienes clientes</h2><p>Crea la primera cuenta y mándale su acceso.</p><a class="primario" href="/admin/nueva">+ Nueva cuenta</a></div>'}
+</section>
+<p class="nota centro">El cobro se hace fuera del sistema: cuando un cliente te pague, entra a su ficha y registra el pago. Si llega su fecha sin pago, tiene ${config.suscripcion.diasGracia} día(s) de gracia y luego se suspende solo. <a href="/panel">Tus negocios de prueba</a></p>`);
+}
+
+// ---------- Admin: ficha de un cliente ----------
+function adminCliente(req, u, negocios, { errores: e = [], ok } = {}) {
+  const est = u.suscripcion;
+  const ciclo = u.ciclo === 'anual' ? 'anual' : 'mensual';
+  const otro = ciclo === 'anual' ? 'mensual' : 'anual';
+  const resumenVence = est.manual ? 'La suspendiste a mano. Su link y su QR muestran "no disponible" hasta que la reactives.'
+    : est.estado === 'sin_vencimiento' ? 'Esta cuenta no vence.'
+    : est.estado === 'suspendida' ? `Venció el ${esc(fechaCorta(est.vence))}. Su link y su QR muestran "no disponible".`
+    : est.estado === 'gracia' ? `Venció el ${esc(fechaCorta(est.vence))}; se suspende el ${esc(fechaCorta(est.suspendeEl))}.`
+    : `Pagado hasta el <b>${esc(fechaCorta(est.vence))}</b> (${est.dias === 0 ? 'vence hoy' : `faltan ${est.dias} día${est.dias === 1 ? '' : 's'}`}).`;
+  return layout(req, u.nombre, `
+<a class="volver" href="/admin">← Clientes</a>
+${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+<div class="ficha-cabeza">
+  <span class="avatar enorme" aria-hidden="true">${inicialDe(u)}</span>
+  <div><h1>${esc(u.nombre)}</h1><p class="nota">${esc(u.email)} · Cliente desde ${fecha(u.creado_en, false)} · ${hace(u.ultimo_acceso)}</p></div>
+  ${estadoPill(est)}
+</div>
+<div class="dos-col">
+  <section class="tarjeta">
+    <h2>Suscripción</h2>
+    <p class="vence-grande">${resumenVence}</p>
+    <p class="nota">Plan <b>${nombrePlan(u.plan)}</b> · Pago <b>${CICLOS[ciclo].toLowerCase()}</b></p>
+    <form method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}
+      <button class="primario ancho">Registrar pago (+1 ${ciclo === 'anual' ? 'año' : 'mes'})</button></form>
+    <form class="en-linea centro" method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}<input type="hidden" name="periodo" value="${otro}">
+      <button class="link">o registrar 1 ${otro === 'anual' ? 'año' : 'mes'} esta vez</button></form>
+    <details class="mas">
+      <summary>Fijar la fecha a mano</summary>
+      <form class="en-linea" method="post" action="/admin/usuarios/${u.id}/vence">${csrf(req)}
+        <input type="date" name="pagado_hasta" value="${esc(u.pagado_hasta || '')}" aria-label="Pagado hasta"><button class="secundario">Guardar fecha</button></form>
+      <small class="nota">Déjala vacía para que la cuenta no venza.</small>
+    </details>
+  </section>
+  <section class="tarjeta">
+    <h2>Plan y forma de pago</h2>
+    <form method="post" action="/admin/usuarios/${u.id}/plan">${csrf(req)}
+      <label>Plan<select name="plan">${opcionesPlan(u.plan)}</select></label>
+      <fieldset class="opciones-ciclo"><legend>Cobro</legend>
+        ${['mensual', 'anual'].map((k) => `<label class="opcion"><input type="radio" name="ciclo" value="${k}"${k === ciclo ? ' checked' : ''}>
+          <span><b>${CICLOS[k]}</b><small>${k === 'anual' ? `Cada pago suma 1 año. Aviso ${config.suscripcion.diasAvisoAnual} días antes.` : `Cada pago suma 1 mes. Aviso ${config.suscripcion.diasAviso} días antes.`}</small></span></label>`).join('')}
+      </fieldset>
+      <button class="secundario">Guardar cambios</button>
+    </form>
+  </section>
+</div>
+<section class="tarjeta">
+  <h2>Negocios <span class="suave">(${negocios.length} de ${limiteTxt(config.planes[u.plan]?.negocios ?? 1)})</span></h2>
+  ${negocios.length ? `<div class="lista-negocios-admin">${negocios.map((x) => `
+    <div class="negocio-admin">
+      <span class="logo-p">${x.logo ? `<img src="/uploads/${esc(x.logo)}" alt="">` : '★'}</span>
+      <span><b>${esc(x.nombre)}</b><a href="${esc(urlNegocio(x))}" target="_blank" rel="noopener">${esc(urlNegocio(x).replace(/^https?:\/\//, ''))}</a></span>
+      <span class="dato"><b>${x.calificaciones}</b><small>calificaciones</small></span>
+      <span class="dato"><b>${x.promedio ?? '—'}</b><small>promedio</small></span>
+      <span class="dato"><b class="${x.pendientes ? 'rojo' : ''}">${x.pendientes}</b><small>quejas pendientes</small></span>
+    </div>`).join('')}</div>` : '<p class="nota">Todavía no crea ningún negocio.</p>'}
+</section>
+<section class="tarjeta zona-peligro">
+  <h2>Suspender o eliminar</h2>
+  <div class="acciones-peligro">
+    <div>
+      <b>${u.suspendido ? 'Reactivar cuenta' : 'Suspender cuenta'}</b>
+      <p class="nota">${u.suspendido ? 'Vuelve a funcionar su panel, su link y su QR al instante.'
+        : 'Pausa su panel, su link y su QR ("no disponible"). No se borra nada y la puedes reactivar cuando quieras.'}</p>
+      <form method="post" action="/admin/usuarios/${u.id}/suspender">${csrf(req)}<input type="hidden" name="suspender" value="${u.suspendido ? '0' : '1'}">
+        <button class="${u.suspendido ? 'primario' : 'secundario aviso-btn'}">${u.suspendido ? 'Reactivar cuenta' : 'Suspender cuenta'}</button></form>
+    </div>
+    <div>
+      <b>Eliminar cuenta</b>
+      <p class="nota">Borra la cuenta, ${negocios.length === 1 ? 'su negocio' : `sus ${negocios.length} negocios`}, calificaciones y quejas. <b>No se puede deshacer.</b></p>
+      <details class="mas peligro">
+        <summary>Eliminar esta cuenta…</summary>
+        <form method="post" action="/admin/usuarios/${u.id}/eliminar">${csrf(req)}
+          <label>Para confirmar, escribe su correo: <b>${esc(u.email)}</b><input name="confirmar" autocomplete="off" required></label>
+          <button class="peligro-btn">Eliminar para siempre</button></form>
+      </details>
+    </div>
+  </div>
+</section>`);
+}
+
+// ---------- Admin: crear una cuenta ----------
+function adminNueva(req, { errores: e = [], valores: v = {}, fechas = {} } = {}) {
+  const plan = v.plan || 'basico';
+  const ciclo = v.ciclo === 'anual' ? 'anual' : 'mensual';
+  const fechaIni = v.pagado_hasta !== undefined ? v.pagado_hasta : fechas[ciclo];
+  return layout(req, 'Nueva cuenta', `
+<section class="medio">
+  <a class="volver" href="/admin">← Clientes</a>
+  <div class="titulo-fila"><div><p class="ceja">ReviewMe · Admin</p><h1>Nueva cuenta</h1>
+    <p class="nota">Crea el acceso de un cliente. Al terminar, mándale su correo y la contraseña temporal.</p></div></div>
+  ${errores(e)}
+  <form class="tarjeta" method="post" action="/admin/usuarios">${csrf(req)}
+    <h2>Datos del cliente</h2>
+    <div class="dos">
+      <label>Nombre del cliente o negocio<input name="nombre" required maxlength="100" value="${esc(v.nombre || '')}"></label>
+      <label>Correo para entrar<input type="email" name="email" required maxlength="150" value="${esc(v.email || '')}"></label>
+    </div>
+    <label>Contraseña temporal <small>(mínimo 8; el cliente la cambia después)</small><input type="text" name="password" required minlength="8" autocomplete="off"></label>
+    <h2 class="sep">Plan</h2>
+    <div class="opciones-plan">${Object.entries(config.planes).map(([k, p]) => `
+      <label class="opcion"><input type="radio" name="plan" value="${k}"${k === plan ? ' checked' : ''}>
+        <span><b>${esc(p.nombre)}</b><small>${p.negocios === Infinity ? 'Negocios ilimitados' : `${p.negocios} negocio${p.negocios === 1 ? '' : 's'}`}</small></span></label>`).join('')}
+    </div>
+    <h2 class="sep">Cobro</h2>
+    <div class="opciones-plan dos-opciones" data-ciclo-nuevo data-fecha-mensual="${esc(fechas.mensual || '')}" data-fecha-anual="${esc(fechas.anual || '')}">
+      ${['mensual', 'anual'].map((k) => `<label class="opcion"><input type="radio" name="ciclo" value="${k}"${k === ciclo ? ' checked' : ''}>
+        <span><b>${CICLOS[k]}</b><small>${k === 'anual' ? 'Paga una vez al año' : 'Paga cada mes'}</small></span></label>`).join('')}
+    </div>
+    <label>Pagado hasta<input type="date" name="pagado_hasta" value="${esc(fechaIni || '')}" data-pagado-hasta>
+      <small>Se llena solo con 1 mes o 1 año desde hoy. Vacío = la cuenta no vence (pruebas o cortesía).</small></label>
+    <button class="primario ancho">Crear cuenta</button>
+  </form>
+</section>`);
 }
 
 function portada(req) {
@@ -362,4 +512,4 @@ function portada(req) {
 </section>`);
 }
 
-module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, admin, portada, suspendida };
+module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, adminClientes, adminCliente, adminNueva, portada, suspendida, fechaCorta };

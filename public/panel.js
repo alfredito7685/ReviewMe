@@ -10,6 +10,42 @@
   // ---------- Comportamiento de cada página (se vuelve a ejecutar después de cada cambio) ----------
   function iniciar(raiz) {
     pintarBoton();
+
+    // Admin: buscar y filtrar clientes
+    const lista = raiz.querySelector('[data-clientes]');
+    if (lista) {
+      const filas = [...lista.querySelectorAll('a.fila-cliente')];
+      const buscar = lista.querySelector('[data-buscar-cliente]');
+      const vacio = lista.querySelector('.vacio-filtro');
+      let filtro = 'todos';
+      const aplicar = () => {
+        const t = (buscar?.value || '').trim().toLowerCase();
+        let visibles = 0;
+        filas.forEach((f) => {
+          const pasa = (!t || f.dataset.texto.includes(t))
+            && (filtro === 'todos' || (filtro === 'anual' ? f.dataset.ciclo === 'anual' : f.dataset.grupo === filtro));
+          f.hidden = !pasa; if (pasa) visibles++;
+        });
+        if (vacio) vacio.hidden = visibles > 0;
+      };
+      buscar?.addEventListener('input', aplicar);
+      lista.querySelectorAll('[data-filtro]').forEach((b) => b.addEventListener('click', () => {
+        filtro = b.dataset.filtro;
+        lista.querySelectorAll('[data-filtro]').forEach((x) => { x.classList.toggle('activo', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+        aplicar();
+      }));
+    }
+
+    // Admin, nueva cuenta: la fecha de pago se ajusta a 1 mes o 1 año (si no la cambiaste a mano)
+    const ciclo = raiz.querySelector('[data-ciclo-nuevo]');
+    const fechaPago = raiz.querySelector('[data-pagado-hasta]');
+    if (ciclo && fechaPago) {
+      let tocada = false;
+      fechaPago.addEventListener('input', () => { tocada = true; });
+      ciclo.querySelectorAll('input[name=ciclo]').forEach((r) => r.addEventListener('change', () => {
+        if (!tocada && r.checked) fechaPago.value = r.value === 'anual' ? ciclo.dataset.fechaAnual : ciclo.dataset.fechaMensual;
+      }));
+    }
     const sucursales = raiz.querySelector('[data-si-tipo]');
     if (sucursales) {
       const revisar = () => {

@@ -9,6 +9,7 @@ const { hashPassword, verificarPassword, iniciarSesion, cerrarSesion, requiereLo
 
 const fb = require('../lib/fuerza-bruta');
 const suscripcion = require('../lib/suscripcion');
+const { borrar: borrarArchivo } = require('../lib/uploads');
 
 const router = express.Router();
 
@@ -25,9 +26,12 @@ function validarUsuario(b) {
   return { errores: e, datos: d };
 }
 
-router.get('/', (req, res) => (req.usuario ? res.redirect(303, '/panel') : res.send(views.portada(req))));
+// El admin entra directo a su panel de clientes; los dueños, a sus negocios
+const inicioDe = (u) => (u && (u.superadmin || u.email === config.superadminEmail) ? '/admin' : '/panel');
 
-router.get('/entrar', (req, res) => (req.usuario ? res.redirect(303, '/panel') : res.send(views.entrar({ registro: registroPermitido() }))));
+router.get('/', (req, res) => (req.usuario ? res.redirect(303, inicioDe(req.usuario)) : res.send(views.portada(req))));
+
+router.get('/entrar', (req, res) => (req.usuario ? res.redirect(303, inicioDe(req.usuario)) : res.send(views.entrar({ registro: registroPermitido() }))));
 
 router.post('/entrar', limite('entrar', 30, 15 * 60e3), (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase().slice(0, 150);
@@ -43,7 +47,7 @@ router.post('/entrar', limite('entrar', 30, 15 * 60e3), (req, res) => {
   }
   fb.exito(email);
   iniciarSesion(res, u.id);
-  res.redirect(303, '/panel');
+  res.redirect(303, inicioDe(u));
 });
 
 router.get('/registro', (req, res) => {
@@ -67,47 +71,96 @@ router.post('/salir', requiereLogin, verificarCsrf, (req, res) => {
   res.redirect(303, '/entrar');
 });
 
-// ----- Superadmin: cuentas de clientes y planes -----
-const listaAdmin = () => db.listarUsuarios().map((u) => ({ ...u, suscripcion: suscripcion.estado(u) }));
-function vistaAdmin(req, opciones) {
-  req.fechaInicialPago = suscripcion.sumarDias(suscripcion.hoy(), config.suscripcion.diasIniciales);
-  return views.admin(req, listaAdmin(), opciones);
+// ----- Superadmin: clientes, cuentas nuevas, planes y pagos -----
+const esCuentaAdmin = (u) => u.email === config.superadminEmail;
+const clientes = () => db.listarUsuarios().filter((u) => !esCuentaAdmin(u)).map((u) => ({ ...u, suscripcion: suscripcion.estado(u) }));
+const soloAdmin = [requiereLogin, requiereSuperadmin];
+
+// Fechas sugeridas para el primer pago según el ciclo
+const fechasIniciales = () => ({ mensual: suscripcion.sumarMeses(suscripcion.hoy(), 1), anual: suscripcion.sumarMeses(suscripcion.hoy(), 12) });
+
+function vistaCliente(req, u, opciones = {}) {
+  const fresco = db.usuarioPorId(u.id);
+  const conUso = db.listarUsuarios().find((x) => x.id === u.id) || fresco;
+  return views.adminCliente(req, { ...conUso, suscripcion: suscripcion.estado(fresco) }, db.negociosDeUsuario(u.id), opciones);
+}
+// Cliente válido para administrar (nunca la cuenta del admin)
+function clienteDe(req) {
+  const u = db.usuarioPorId(Number(req.params.id));
+  return u && !esCuentaAdmin(u) ? u : null;
 }
 
-router.get('/admin', requiereLogin, requiereSuperadmin, (req, res) => res.send(vistaAdmin(req)));
+router.get('/admin', ...soloAdmin, (req, res) => res.send(views.adminClientes(req, clientes())));
 
-router.post('/admin/usuarios', requiereLogin, requiereSuperadmin, verificarCsrf, (req, res) => {
+router.get('/admin/nueva', ...soloAdmin, (req, res) => res.send(views.adminNueva(req, { fechas: fechasIniciales() })));
+
+router.post('/admin/usuarios', ...soloAdmin, verificarCsrf, (req, res) => {
   const { errores, datos } = validarUsuario(req.body);
   const plan = config.planes[req.body.plan] ? req.body.plan : 'basico';
-  const pagadoHasta = String(req.body.pagado_hasta || '').trim();
+  const ciclo = req.body.ciclo === 'anual' ? 'anual' : 'mensual';
+  // Sin el campo: se cobra el primer periodo del ciclo. Con el campo vacío: no vence (cuentas internas o de cortesía).
+  const campo = req.body.pagado_hasta;
+  const pagadoHasta = campo === undefined ? fechasIniciales()[ciclo] : String(campo).trim();
   if (pagadoHasta && !suscripcion.FECHA_RE.test(pagadoHasta)) errores.push('La fecha de pago no es válida.');
-  if (errores.length) return res.status(400).send(vistaAdmin(req, { errores }));
-  db.crearUsuario({ nombre: datos.nombre, email: datos.email, passHash: hashPassword(datos.password), plan, pagadoHasta: pagadoHasta || null });
-  res.send(vistaAdmin(req, { ok: `Cuenta creada para ${datos.email}. Mándale su correo y la contraseña temporal; la puede cambiar en «Mi cuenta».` }));
+  if (errores.length) {
+    return res.status(400).send(views.adminNueva(req, { errores, fechas: fechasIniciales(), valores: { ...datos, password: '', plan, ciclo, pagado_hasta: pagadoHasta } }));
+  }
+  const id = db.crearUsuario({ nombre: datos.nombre, email: datos.email, passHash: hashPassword(datos.password), plan, ciclo, pagadoHasta: pagadoHasta || null });
+  res.send(vistaCliente(req, { id }, { ok: `Cuenta creada para ${datos.email}. Mándale su correo y la contraseña temporal; la puede cambiar en «Mi cuenta».` }));
 });
 
-// Registrar un pago: +1 mes desde su vencimiento (o desde hoy si ya estaba suspendida)
-router.post('/admin/usuarios/:id/pago', requiereLogin, requiereSuperadmin, verificarCsrf, (req, res) => {
-  const u = db.usuarioPorId(Number(req.params.id));
-  if (!u || u.email === config.superadminEmail) return res.redirect(303, '/admin');
-  const nueva = suscripcion.registrarPago(u, 1);
-  res.send(vistaAdmin(req, { ok: `Pago registrado para ${u.email}. Ahora está pagado hasta el ${nueva}.` }));
+router.get('/admin/clientes/:id', ...soloAdmin, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  res.send(vistaCliente(req, u));
+});
+
+// Registrar un pago: +1 mes o +1 año (según su ciclo, o el que se elija) desde su vencimiento; si ya estaba suspendida, desde hoy
+router.post('/admin/usuarios/:id/pago', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  const meses = req.body.periodo === 'anual' ? 12 : req.body.periodo === 'mensual' ? 1 : suscripcion.mesesDelCiclo(u);
+  const nueva = suscripcion.registrarPago(u, meses);
+  res.send(vistaCliente(req, u, { ok: `Pago registrado (${meses === 12 ? '1 año' : '1 mes'}). ${u.nombre} queda pagado hasta el ${views.fechaCorta(nueva)}.` }));
 });
 
 // Fijar la fecha a mano (vacío = sin vencimiento)
-router.post('/admin/usuarios/:id/vence', requiereLogin, requiereSuperadmin, verificarCsrf, (req, res) => {
-  const u = db.usuarioPorId(Number(req.params.id));
+router.post('/admin/usuarios/:id/vence', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
   const f = String(req.body.pagado_hasta || '').trim();
-  if (!u || u.email === config.superadminEmail) return res.redirect(303, '/admin');
-  if (f && !suscripcion.FECHA_RE.test(f)) return res.status(400).send(vistaAdmin(req, { errores: ['La fecha no es válida.'] }));
+  if (f && !suscripcion.FECHA_RE.test(f)) return res.status(400).send(vistaCliente(req, u, { errores: ['La fecha no es válida.'] }));
   db.fijarPagadoHasta(u.id, f || null);
-  res.send(vistaAdmin(req, { ok: f ? `${u.email}: pagado hasta el ${f}.` : `${u.email}: ahora no vence.` }));
+  res.send(vistaCliente(req, u, { ok: f ? `Listo: pagado hasta el ${views.fechaCorta(f)}.` : 'Listo: esta cuenta ya no vence.' }));
 });
 
-router.post('/admin/usuarios/:id/plan', requiereLogin, requiereSuperadmin, verificarCsrf, (req, res) => {
-  const u = db.usuarioPorId(Number(req.params.id));
-  if (u && config.planes[req.body.plan]) db.cambiarPlan(u.id, req.body.plan);
-  res.redirect(303, '/admin');
+// Suspender o reactivar a mano (no borra nada)
+router.post('/admin/usuarios/:id/suspender', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  const si = req.body.suspender === '1';
+  db.fijarSuspendido(u.id, si);
+  res.send(vistaCliente(req, u, { ok: si ? `Cuenta suspendida. El link y el QR de ${u.nombre} muestran "no disponible".` : 'Cuenta reactivada: ya funciona todo de nuevo.' }));
+});
+
+// Eliminar para siempre: pide escribir su correo para confirmar
+router.post('/admin/usuarios/:id/eliminar', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  if (String(req.body.confirmar || '').trim().toLowerCase() !== u.email) {
+    return res.status(400).send(vistaCliente(req, u, { errores: ['Para eliminarla, escribe exactamente su correo. No se borró nada.'] }));
+  }
+  const archivos = db.borrarUsuario(u.id);
+  archivos.forEach((f) => borrarArchivo(f.nombre, f.privado));
+  res.send(views.adminClientes(req, clientes(), { ok: `Se eliminó la cuenta de ${u.nombre} (${u.email}) con todos sus datos.` }));
+});
+
+router.post('/admin/usuarios/:id/plan', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  if (config.planes[req.body.plan]) db.cambiarPlan(u.id, req.body.plan);
+  if (req.body.ciclo === 'anual' || req.body.ciclo === 'mensual') db.fijarCiclo(u.id, req.body.ciclo);
+  res.send(vistaCliente(req, u, { ok: 'Plan actualizado.' }));
 });
 
 module.exports = router;

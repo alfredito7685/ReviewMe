@@ -159,3 +159,77 @@ test('avisos por correo: uno cuando está por vencer y otro (al dueño y a ti) a
   assert.deepStrictEqual(enviados.slice(1).map((e) => e.to), ['carlos@ejemplo.com', 'admin@reviewme.mx']);
   assert.match(enviados[1].subject, /suspendida/);
 });
+
+// ---- Panel de admin: clientes, plan anual, suspender y eliminar ----
+test('el admin entra directo a Clientes y su propia cuenta no aparece en la lista', async () => {
+  const otra = sesion();
+  const r = await otra.entrar('admin@reviewme.mx', 'admin-segura-1');
+  assert.strictEqual(r.headers.get('location'), '/admin');
+  const html = await (await admin('/admin')).text();
+  assert.match(html, /Carlos/);
+  assert.doesNotMatch(html, /admin@reviewme\.mx<\/small>/);
+  assert.match(html, /href="\/admin\/nueva"/);
+  assert.doesNotMatch(html, /class="menu-item[^"]*" href="\/panel"/); // "Mis negocios" ya no va en su menú
+  assert.strictEqual((await admin('/panel')).status, 200); // pero la página sigue existiendo
+});
+
+test('cuenta nueva con plan anual: vence en 1 año y cada pago suma 1 año', async () => {
+  const csrf = await csrfDe(admin, '/admin/nueva');
+  const r = await admin.form('/admin/usuarios', { _csrf: csrf, nombre: 'Mariscos Ana', email: 'ana@ejemplo.com', password: 'temporal123', plan: 'profesional', ciclo: 'anual' });
+  assert.strictEqual(r.status, 200);
+  assert.match(await r.text(), /Cuenta creada/);
+  const ana = db.usuarioPorEmail('ana@ejemplo.com');
+  assert.strictEqual(ana.ciclo, 'anual');
+  assert.strictEqual(ana.pagado_hasta, s.sumarMeses(hoy, 12));
+  // Pago (según su ciclo): +1 año desde su vencimiento
+  let c = await csrfDe(admin, `/admin/clientes/${ana.id}`);
+  await admin.form(`/admin/usuarios/${ana.id}/pago`, { _csrf: c });
+  assert.strictEqual(db.usuarioPorId(ana.id).pagado_hasta, s.sumarMeses(s.sumarMeses(hoy, 12), 12));
+  // Pago suelto de 1 mes aunque sea anual
+  c = await csrfDe(admin, `/admin/clientes/${ana.id}`);
+  await admin.form(`/admin/usuarios/${ana.id}/pago`, { _csrf: c, periodo: 'mensual' });
+  assert.strictEqual(db.usuarioPorId(ana.id).pagado_hasta, s.sumarMeses(s.sumarMeses(s.sumarMeses(hoy, 12), 12), 1));
+  // En anual se avisa con 15 días
+  assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'anual', pagado_hasta: s.sumarDias(hoy, 12) }).estado, 'por_vencer');
+  assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'mensual', pagado_hasta: s.sumarDias(hoy, 12) }).estado, 'activa');
+  // Cambiar a mensual
+  c = await csrfDe(admin, `/admin/clientes/${ana.id}`);
+  await admin.form(`/admin/usuarios/${ana.id}/plan`, { _csrf: c, plan: 'profesional', ciclo: 'mensual' });
+  assert.strictEqual(db.usuarioPorId(ana.id).ciclo, 'mensual');
+});
+
+test('suspender a mano saca al cliente y apaga su link; reactivar lo regresa', async () => {
+  fijar(30);
+  let c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  await admin.form(`/admin/usuarios/${cliente}/suspender`, { _csrf: c, suspender: '1' });
+  assert.strictEqual(db.usuarioPorId(cliente).suspendido, 1);
+  assert.strictEqual((await fetch(`${base}/r/${slug}`)).status, 503);
+  assert.notStrictEqual((await dueno('/panel')).status, 200); // su sesión se cerró
+  const enviados = [];
+  await s.revisarAvisos({ enviar: async (x) => { enviados.push(x); return true; } });
+  assert.strictEqual(enviados.length, 0); // no le llegan avisos de "venció" por una suspensión manual
+  c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  await admin.form(`/admin/usuarios/${cliente}/suspender`, { _csrf: c, suspender: '0' });
+  assert.strictEqual(db.usuarioPorId(cliente).suspendido, 0);
+  assert.strictEqual((await fetch(`${base}/r/${slug}`)).status, 200);
+  assert.strictEqual((await dueno.entrar('carlos@ejemplo.com', 'carlos-seguro-1')).status, 303);
+});
+
+test('eliminar pide escribir el correo; con el correo correcto borra todo', async () => {
+  const id = db.crearUsuario({ nombre: 'Borrar', email: 'borrar@ejemplo.com', passHash: hashPassword('borrar-1234') });
+  const neg = db.crearNegocio(id, { nombre: 'Se va', correo: 'b@ejemplo.com', google_url: 'https://g.page/r/Y/review' });
+  let c = await csrfDe(admin, `/admin/clientes/${id}`);
+  let r = await admin.form(`/admin/usuarios/${id}/eliminar`, { _csrf: c, confirmar: 'otro@ejemplo.com' });
+  assert.strictEqual(r.status, 400);
+  assert.ok(db.usuarioPorId(id));
+  c = await csrfDe(admin, `/admin/clientes/${id}`);
+  r = await admin.form(`/admin/usuarios/${id}/eliminar`, { _csrf: c, confirmar: 'BORRAR@ejemplo.com ' });
+  assert.match(await r.text(), /Se eliminó la cuenta/);
+  assert.strictEqual(db.usuarioPorId(id), undefined);
+  assert.strictEqual(db.negocioPorId(neg), null);
+  // La cuenta del admin no se puede eliminar desde aquí
+  const yo = db.usuarioPorEmail('admin@reviewme.mx').id;
+  c = await csrfDe(admin, '/admin');
+  await admin.form(`/admin/usuarios/${yo}/eliminar`, { _csrf: c, confirmar: 'admin@reviewme.mx' });
+  assert.ok(db.usuarioPorId(yo));
+});
