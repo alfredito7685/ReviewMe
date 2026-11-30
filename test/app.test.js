@@ -122,6 +122,30 @@ test('crear negocio con logo y colores da su link', async () => {
   assert.match(logo.headers.get('content-security-policy'), /sandbox/);
 });
 
+test('las quejas pueden llegar a varios correos (y se valida cada uno)', async () => {
+  const base_ = { nombre: 'Elotes Charly', google_url: 'https://g.page/r/PRUEBA/review', tipo_encuesta: 'sencilla', color_principal: '#112233', color_secundario: '#ff5500' };
+  let csrf = await dueno.csrf();
+  let r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo: 'charly@ejemplo.com', correo2: 'esto-no-es-correo' });
+  assert.strictEqual(r.status, 400);
+  assert.match(await r.text(), /Uno de los correos no es válido/);
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'charly@ejemplo.com');
+
+  csrf = await dueno.csrf();
+  r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo: 'charly@ejemplo.com', correo2: 'Encargado@Ejemplo.com', correo3: 'charly@ejemplo.com' });
+  assert.strictEqual(r.status, 303);
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'charly@ejemplo.com, encargado@ejemplo.com');
+  const html = await (await dueno(`/panel/negocios/${negocioSencillo.id}`)).text();
+  assert.match(html, /charly@ejemplo\.com y encargado@ejemplo\.com/);
+  const form = await (await dueno(`/panel/negocios/${negocioSencillo.id}/editar`)).text();
+  assert.match(form, /name="correo2"[^>]*value="encargado@ejemplo\.com"/);
+
+  // Lo dejamos como estaba para las pruebas que siguen
+  csrf = await dueno.csrf();
+  r = await dueno.multipart(`/panel/negocios/${negocioSencillo.id}`, { _csrf: csrf, ...base_, correo: 'charly@ejemplo.com' });
+  assert.strictEqual(r.status, 303);
+  assert.strictEqual(db.negocioPorId(negocioSencillo.id).correo, 'charly@ejemplo.com');
+});
+
 test('el plan Básico solo deja 1 negocio', async () => {
   const csrf = await dueno.csrf();
   const r = await dueno.multipart('/panel/negocios', { _csrf: csrf, nombre: 'Segundo', correo: 'a@ejemplo.com', google_url: 'https://g.page/r/X/review' });

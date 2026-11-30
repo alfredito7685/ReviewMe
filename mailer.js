@@ -20,13 +20,15 @@ const transport = !usarResend && smtpHostListo
 // Correos "enviados" cuando no hay SMTP (sirve para pruebas y para verlos en la terminal)
 const bandejaLocal = [];
 
+const { lista } = require('./lib/correos');
+
 async function enviarResend(correo) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.resend.apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from: config.resend.from,
-      to: [correo.to],
+      to: lista(correo.to), // todos juntos: cada quien ve que los demás también lo recibieron
       subject: correo.subject,
       text: correo.text,
       ...(correo.replyTo ? { reply_to: correo.replyTo } : {}),
@@ -48,7 +50,7 @@ async function enviar(correo) {
     console.log(`\n--- CORREO (correo no configurado, no se envió) ---\nPara: ${correo.to}\nAsunto: ${correo.subject}\n${correo.text}\n`);
     return false;
   }
-  await transport.sendMail({ from: config.smtp.from, ...correo });
+  await transport.sendMail({ from: config.smtp.from, ...correo, to: lista(correo.to).join(', ') });
   return true;
 }
 

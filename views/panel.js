@@ -3,6 +3,7 @@ const { resumenTexto } = require('../lib/encuesta');
 const config = require('../config');
 const { smtpListo } = require('../mailer');
 const { urlNegocio } = require('../lib/links');
+const correos = require('../lib/correos');
 
 const csrf = (req) => `<input type="hidden" name="_csrf" value="${esc(req.csrf)}">`;
 
@@ -133,6 +134,7 @@ ${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
 // ---------- Crear / editar negocio (página 9) ----------
 function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
   const c = (campo, def) => esc(n[campo] || def);
+  const mails = correos.lista(n.correo);
   const color = (campo, def, etiqueta) =>
     `<label class="color"><input type="color" name="${campo}" value="${c(campo, def)}"><span>${etiqueta}</span></label>`;
   const subida = (campo, ayuda, actual) => `
@@ -151,11 +153,16 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
       <div><span class="etq">Logo del negocio</span>${subida('logo', 'PNG, JPG o SVG', n.logo)}</div>
       <div><span class="etq">Banner</span>${subida('banner', '800×400 px', n.banner)}</div>
     </div>
-    <div class="dos">
-      <label>Nombre del negocio<input name="nombre" required maxlength="80" placeholder="Nombre de tu negocio" value="${c('nombre', '')}"></label>
-      <label>Correo electrónico<input type="email" name="correo" required maxlength="150" placeholder="negocio@ejemplo.com" value="${c('correo', '')}">
-        <small>Aquí llegan las quejas.</small></label>
-    </div>
+    <label>Nombre del negocio<input name="nombre" required maxlength="80" placeholder="Nombre de tu negocio" value="${c('nombre', '')}"></label>
+    <fieldset class="correos">
+      <legend>¿A quién le llegan las quejas?</legend>
+      <p class="nota">Hasta ${correos.MAX_CORREOS} correos. Todos reciben el mismo aviso al mismo tiempo, y cada uno ve a quién más le llegó.</p>
+      <div class="lista-correos">
+        <label>Correo principal<input type="email" name="correo" required maxlength="150" placeholder="dueno@ejemplo.com" value="${esc(mails[0] || '')}"></label>
+        <label>Segundo correo (opcional)<input type="email" name="correo2" maxlength="150" placeholder="encargado@ejemplo.com" value="${esc(mails[1] || '')}"></label>
+        <label>Tercer correo (opcional)<input type="email" name="correo3" maxlength="150" placeholder="otro@ejemplo.com" value="${esc(mails[2] || '')}"></label>
+      </div>
+    </fieldset>
     <label class="resaltado">URL del perfil de Google<input type="url" name="google_url" required placeholder="https://g.page/tu-negocio" value="${c('google_url', '')}">
       <small>En tu Perfil de Empresa de Google: «Pedir reseñas» → copia el enlace.</small></label>
     <span class="etq">Colores de marca</span>
@@ -202,7 +209,7 @@ ${!smtpListo ? `<div class="error"><b>Los correos de quejas no se están enviand
 ${(() => {
   const sinAviso = quejas.filter((q) => !q.alerta_enviada).length;
   return sinAviso && smtpListo ? `<div class="aviso-pago fila-aviso"><span><b>${sinAviso} aviso${sinAviso > 1 ? 's' : ''} de queja no se ${sinAviso > 1 ? 'pudieron' : 'pudo'} enviar.</b>
-    Se reintentan solos cada hora, o reenvíalos ya a <b>${esc(n.correo)}</b>.</span>
+    Se reintentan solos cada hora, o reenvíalos ya a <b>${esc(correos.texto(n.correo))}</b>.</span>
     <form method="post" action="/panel/negocios/${n.id}/reenviar-avisos">${csrf(req)}<button class="primario">Reenviar ${sinAviso > 1 ? 'todos' : 'aviso'}</button></form></div>` : '';
 })()}
 ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia tu link y empieza a compartirlo por correo, WhatsApp o con el código QR.</div>' : ''}
@@ -219,7 +226,7 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
     <div class="copiar"><input readonly value="${esc(link)}" id="link"><button type="button" class="primario" data-copiar="link">Copiar</button></div>
     <p class="acciones"><a href="${esc(link)}" target="_blank">Abrir el link</a> · <a href="/panel/negocios/${n.id}/qr.png">Descargar QR (PNG)</a> · <a href="/panel/negocios/${n.id}/quejas.csv">Exportar quejas (CSV)</a></p>
     <form class="en-linea" method="post" action="/panel/negocios/${n.id}/probar-correo">${csrf(req)}
-      <button class="secundario">Enviar correo de prueba</button><span class="nota">a ${esc(n.correo)}</span></form>
+      <button class="secundario">Enviar correo de prueba</button><span class="nota">a ${esc(correos.texto(n.correo))}</span></form>
   </div>
 </section>
 
@@ -234,7 +241,7 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
   <section class="tarjeta"><h2>Calificaciones</h2>${barras}</section>
   <section class="tarjeta"><h2>Cómo funciona tu link</h2>
     <p>Con <b>${config.minEstrellasGoogle} o 5 estrellas</b>, tu cliente va directo a tu perfil de Google para publicar su reseña.</p>
-    <p>Con <b>1 a ${config.minEstrellasGoogle - 1} estrellas</b>, contesta el ${n.tipo_encuesta === 'restaurante' ? 'formulario de queja (menos de un minuto)' : 'formulario de opinión'} y te llega por correo a <b>${esc(n.correo)}</b>.</p>
+    <p>Con <b>1 a ${config.minEstrellasGoogle - 1} estrellas</b>, contesta el ${n.tipo_encuesta === 'restaurante' ? 'formulario de queja (menos de un minuto)' : 'formulario de opinión'} y te llega por correo a <b>${esc(correos.texto(n.correo))}</b>.</p>
   </section>
 </div>
 

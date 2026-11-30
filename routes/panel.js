@@ -8,8 +8,9 @@ const views = require('../views/panel');
 const { requiereLogin, verificarCsrf, verificarPassword, hashPassword } = require('../lib/auth');
 const fb = require('../lib/fuerza-bruta');
 const { conArchivos, archivo, borrar, borrarSubidos } = require('../lib/uploads');
-const { CORREO_RE, resumenTexto } = require('../lib/encuesta');
+const { resumenTexto } = require('../lib/encuesta');
 const mailer = require('../mailer');
+const correos = require('../lib/correos');
 
 const suscripcion = require('../lib/suscripcion');
 const alertas = require('../lib/alertas');
@@ -31,14 +32,17 @@ function validarNegocio(b) {
   const e = [];
   const d = {
     nombre: String(b.nombre || '').trim().slice(0, 80),
-    correo: String(b.correo || '').trim().toLowerCase().slice(0, 150),
+    // Hasta 3 correos: el principal (obligatorio) y hasta 2 más (dueño, encargado, etc.)
+    correo: correos.lista([b.correo, b.correo2, b.correo3].map((c) => String(c || '').slice(0, 150))).slice(0, correos.MAX_CORREOS).join(', '),
     google_url: String(b.google_url || '').trim().slice(0, 500),
     tipo_encuesta: b.tipo_encuesta === 'restaurante' ? 'restaurante' : 'sencilla',
     sucursales: [...new Set(String(b.sucursales || '').split(/\r?\n/).map((s) => s.trim().slice(0, 100)).filter(Boolean))].slice(0, 50),
   };
   for (const [k, def] of Object.entries(COLORES)) d[k] = COLOR_RE.test(b[k] || '') ? b[k].toLowerCase() : def;
   if (!d.nombre) e.push('Escribe el nombre del negocio.');
-  if (!CORREO_RE.test(d.correo)) e.push('Escribe un correo válido para recibir las quejas.');
+  const lista = correos.lista(d.correo);
+  if (!lista.length) e.push('Escribe un correo válido para recibir las quejas.');
+  else if (lista.some((c) => !correos.CORREO_RE.test(c))) e.push('Uno de los correos no es válido. Revisa que estén bien escritos.');
   let url = null;
   try { url = new URL(d.google_url); } catch {}
   if (!url || url.protocol !== 'https:' || !GOOGLE_HOST_RE.test(url.hostname)) {
@@ -98,8 +102,8 @@ router.post('/negocios/:id/reenviar-avisos', verificarCsrf, async (req, res) => 
   if (!n) return;
   const r = await alertas.reenviarVarias(db.quejasSinAviso(n.id));
   const prueba = r.fallidos
-    ? { ok: false, msg: `Se reenviaron ${r.enviados} aviso(s) a ${n.correo}; ${r.fallidos} no se pudieron enviar: ${r.error}` }
-    : { ok: true, msg: `Listo: se reenviaron ${r.enviados} aviso(s) a ${n.correo}.` };
+    ? { ok: false, msg: `Se reenviaron ${r.enviados} aviso(s) a ${correos.texto(n.correo)}; ${r.fallidos} no se pudieron enviar: ${r.error}` }
+    : { ok: true, msg: `Listo: se reenviaron ${r.enviados} aviso(s) a ${correos.texto(n.correo)}.` };
   const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
   res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, prueba }));
 });
@@ -116,7 +120,7 @@ router.post('/negocios/:id/probar-correo', verificarCsrf, async (req, res) => {
       text: `Si lees esto, las alertas de quejas de ${n.nombre} sí te van a llegar.\n\nPanel: ${config.baseUrl}/panel/negocios/${n.id}`,
     });
     prueba = enviado
-      ? { ok: true, msg: `Correo de prueba enviado a ${n.correo}. Si no lo ves en unos minutos, revisa la carpeta de spam.` }
+      ? { ok: true, msg: `Correo de prueba enviado a ${correos.texto(n.correo)}. Si no lo ves en unos minutos, revisa la carpeta de spam.` }
       : { ok: false, msg: 'No se envió: falta configurar el correo (RESEND_API_KEY, o SMTP_HOST, SMTP_USER y SMTP_PASS) en las variables o el .env y reiniciar.' };
   } catch (err) {
     prueba = { ok: false, msg: `El servidor de correo respondió con un error: ${err.message}` };
@@ -195,7 +199,7 @@ router.post('/quejas/:id/reenviar', verificarCsrf, async (req, res) => {
   const [q, n] = quejaPropia(req, res);
   if (!q) return;
   const r = await alertas.enviarAviso(q, n);
-  const aviso = r.ok ? { ok: true, msg: `Aviso reenviado a ${n.correo}.` } : { ok: false, msg: `No se pudo reenviar: ${r.error}` };
+  const aviso = r.ok ? { ok: true, msg: `Aviso reenviado a ${correos.texto(n.correo)}.` } : { ok: false, msg: `No se pudo reenviar: ${r.error}` };
   res.send(views.queja(req, n, db.quejaPorId(q.id), aviso));
 });
 

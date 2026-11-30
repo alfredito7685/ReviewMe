@@ -34,3 +34,12 @@ test('si Resend rechaza el correo, el error explica por qué', async () => {
   respuesta = { ok: false, status: 403, json: async () => ({ message: 'You can only send testing emails to your own email address' }) };
   await assert.rejects(mailer.enviar({ to: 'otro@ejemplo.com', subject: 's', text: 't' }), /Resend respondió 403: You can only send testing emails/);
 });
+
+test('varios correos del negocio: un solo aviso con todos en "Para"', async () => {
+  respuesta = { ok: true, status: 200, json: async () => ({ id: 'abc' }) };
+  const negocio = { nombre: 'Costa Linda', correo: 'dueno@ejemplo.com, encargado@ejemplo.com' };
+  const queja = { id: 8, estrellas: 1, urgente: false, foto: null, tipo: 'sencilla', datos: { opinion: 'Frío' } };
+  await mailer.enviarAlertaQueja(negocio, queja);
+  const cuerpo = JSON.parse(llamadas.at(-1).opciones.body);
+  assert.deepStrictEqual(cuerpo.to, ['dueno@ejemplo.com', 'encargado@ejemplo.com']);
+});

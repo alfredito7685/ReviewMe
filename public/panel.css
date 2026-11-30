@@ -76,6 +76,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--foco); bord
 .error ul { margin: 0; padding-left: 18px; }
 .ok, .exito { background: var(--ok-fondo); border: 1px solid var(--ok-borde); color: var(--ok-texto); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.lista-correos { max-width: 460px; }
+.correos { border: 1px solid var(--linea); border-radius: 12px; padding: 12px 14px 2px; margin: 0 0 14px; }
+.correos legend { padding: 0 6px; font-weight: 600; }
+.correos > .nota { margin: 0 0 10px; }
 .subida { display: grid; place-items: center; gap: 4px; height: 92px; border: 1.5px dashed var(--borde-campo); border-radius: 12px; color: var(--suave); cursor: pointer; text-align: center; position: relative; overflow: hidden; font-weight: 400; }
 .subida input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .subida img { max-height: 56px; max-width: 90%; object-fit: contain; }
