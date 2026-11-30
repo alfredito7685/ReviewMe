@@ -335,6 +335,7 @@ const ESTADOS = {
 };
 
 const { PERIODOS } = require('../lib/suscripcion');
+const { MOTIVOS_BAJA, CUANDO_BAJA } = require('../lib/baja');
 const CICLOS = Object.fromEntries(Object.entries(PERIODOS).map(([k, p]) => [k, p.nombre]));
 const avisoTxt = (k) => (k === 'anual' ? config.suscripcion.diasAvisoAnual : k === 'trimestral' ? config.suscripcion.diasAvisoTrimestral : config.suscripcion.diasAviso);
 const nombrePlan = (k) => esc(config.planes[k]?.nombre || k);
@@ -480,6 +481,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
       <p class="nota">${u.suspendido ? 'Vuelve a funcionar su panel, su link y su QR al instante.'
         : 'Pausa su panel, su link y su QR ("no disponible"). No se borra nada y la puedes reactivar cuando quieras.'}</p>
       <form method="post" action="/admin/usuarios/${u.id}/suspender">${csrf(req)}<input type="hidden" name="suspender" value="${u.suspendido ? '0' : '1'}">
+        <label class="check"><input type="checkbox" name="avisar" value="1" checked> Avisarle por correo <small>(gasta 1 correo de Resend)</small></label>
         <button class="${u.suspendido ? 'primario' : 'secundario aviso-btn'}">${u.suspendido ? 'Reactivar cuenta' : 'Suspender cuenta'}</button></form>
     </div>
     <div>
@@ -489,6 +491,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
         <summary>Eliminar esta cuenta…</summary>
         <form method="post" action="/admin/usuarios/${u.id}/eliminar">${csrf(req)}
           <label>Para confirmar, escribe su correo: <b>${esc(u.email)}</b><input name="confirmar" autocomplete="off" required></label>
+          <label class="check"><input type="checkbox" name="avisar" value="1" checked> Avisarle por correo <small>(gasta 1 correo de Resend)</small></label>
           <button class="peligro-btn">Eliminar para siempre</button></form>
       </details>
     </div>
@@ -544,7 +547,7 @@ const EXPLICA_PLAN = {
   profesional: 'Para varias sucursales o varias marcas.',
   agencias: 'Para agencias o quien maneja negocios de otros.',
 };
-function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', periodo, plan, ok, errores: e = [] } = {}) {
+function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', periodo, plan, motivo, cuando, ok, errores: e = [] } = {}) {
   const elegido = tipos[tipo] ? tipo : 'duda';
   const u = req.usuario;
   const periodoSel = PERIODOS[periodo] ? periodo : (PERIODOS[u.ciclo] ? u.ciclo : 'mensual');
@@ -569,7 +572,30 @@ function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', periodo, plan,
       </fieldset>
       <p class="nota">Te contestamos por correo con el monto y cómo pagar. Al recibir tu pago, lo registramos y listo.</p>
     </div>
-    <label>Tu mensaje <span class="suave" data-si-tema="pago">(opcional)</span><textarea name="mensaje" rows="5" maxlength="3000" placeholder="Cuéntanos con detalle. Si es un problema, dinos qué estabas haciendo y qué pasó.">${esc(mensaje)}</textarea></label>
+    <div class="baja-opciones" data-si-tema="baja">
+      <div class="aviso-baja">
+        <b>Antes de pedirlo, ten en cuenta:</b>
+        <ul>
+          <li>Al borrarla se eliminan tus negocios, calificaciones y quejas. <b>No se puede recuperar.</b></li>
+          <li>El link y los códigos QR que ya imprimiste <b>dejan de funcionar</b>.</li>
+          <li>Si quieres guardar tus quejas, descárgalas antes: <a href="/panel">Mis negocios</a> → «Exportar quejas (CSV)».</li>
+          <li>Enviar esto <b>no borra nada todavía</b>: te escribimos para confirmarlo contigo.</li>
+        </ul>
+      </div>
+      <fieldset class="opciones-pago"><legend>¿Por qué quieres borrar tu cuenta?</legend>
+        <div class="opciones-lista">${Object.entries(MOTIVOS_BAJA).map(([k, t]) => `<label class="opcion"><input type="radio" name="motivo" value="${k}"${k === motivo ? ' checked' : ''}><span><b>${esc(t)}</b></span></label>`).join('')}</div>
+      </fieldset>
+      <fieldset class="opciones-pago"><legend>¿Qué quieres que pase con tu cuenta?</legend>
+        <div class="opciones-lista">${Object.entries(CUANDO_BAJA).map(([k, t]) => {
+          const ve = req.suscripcion?.vence;
+          const det = k === 'fin' ? (ve ? `Sigues usándola hasta el ${esc(fechaCorta(ve))} y después se borra.` : 'Se borra al terminar tu periodo actual.')
+            : k === 'ya' ? 'La borramos en cuanto lo confirmes con nosotros.'
+            : 'La suspendemos sin borrar nada y la reactivas cuando quieras.';
+          return `<label class="opcion"><input type="radio" name="cuando" value="${k}"${k === cuando ? ' checked' : ''}><span><b>${esc(t)}</b><small>${det}</small></span></label>`; }).join('')}</div>
+      </fieldset>
+      <p class="nota">En el mensaje cuéntanos qué podríamos mejorar o qué te faltó. Nos ayuda mucho, aunque te vayas.</p>
+    </div>
+    <label>Tu mensaje <span class="suave" data-si-tema="pago baja">(opcional)</span><textarea name="mensaje" rows="5" maxlength="3000" placeholder="Cuéntanos con detalle. Si es un problema, dinos qué estabas haciendo y qué pasó.">${esc(mensaje)}</textarea></label>
     <button class="primario ancho">${icono('soporte')} Enviar a soporte</button>
   </form>
   ${config.soporte.whatsapp || config.soporte.email ? `<div class="tarjeta otros-medios"><h2>¿Prefieres otro medio?</h2>
@@ -581,18 +607,23 @@ function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', periodo, plan,
     <div class="hilos">${mensajes.map((m) => { const [t, c] = ESTADO_SOPORTE[m.estado] || ESTADO_SOPORTE.nuevo; return `
       <div class="hilo"><div class="hilo-cabeza"><b>${esc(tipos[m.tipo] || m.tipo)}</b><span class="${c}">${t}</span><small>${fecha(m.creado_en)}</small></div>
       ${m.periodo ? `<p class="pide">Pediste: <b>${PERIODOS[m.periodo]?.corto || esc(m.periodo)}</b> del plan <b>${esc(config.planes[m.plan]?.nombre || m.plan || '')}</b></p>` : ''}
+      ${m.motivo ? `<p class="pide">Motivo: <b>${esc(MOTIVOS_BAJA[m.motivo] || m.motivo)}</b> · ${esc(CUANDO_BAJA[m.cuando] || '')}</p>` : ''}
       ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}
       ${m.respuesta ? `<div class="respuesta"><small>Respuesta de soporte · ${fecha(m.respondido_en)}</small><p>${esc(m.respuesta)}</p></div>` : ''}</div>`; }).join('')}</div></section>` : ''}
 </section>`);
 }
 
 // ---------- Soporte (admin): bandeja de mensajes ----------
-const TEMAS_SOPORTE = { duda: 'Duda', mejora: 'Idea o mejora', pago: 'Pagos', problema: 'Algo no funciona', otro: 'Otro' };
+const TEMAS_SOPORTE = { duda: 'Duda', mejora: 'Idea o mejora', pago: 'Pagos', problema: 'Algo no funciona', baja: 'Borrar cuenta', otro: 'Otro' };
 // Texto inicial de la respuesta: en pagos ya trae lo que pidió, solo falta el monto y cómo pagar
 function plantillaRespuesta(m) {
   const nombre = String(m.nombre || '').trim();
   if (m.periodo) {
     return `Hola ${nombre}:\n\nGracias por escribirnos. Para ${PERIODOS[m.periodo]?.corto || m.periodo} del plan ${config.planes[m.plan]?.nombre || m.plan} el monto es de $____ MXN.\n\nPuedes pagar por: ____\n\nEn cuanto recibamos tu pago lo registramos y tu cuenta queda al día. Cualquier duda, responde a este correo.`;
+  }
+  if (m.motivo) {
+    const que = m.cuando === 'pausa' ? 'pausar tu cuenta (sin borrar nada)' : m.cuando === 'fin' ? 'borrar tu cuenta cuando termine tu periodo pagado' : 'borrar tu cuenta';
+    return `Hola ${nombre}:\n\nRecibimos tu solicitud para ${que}. Antes de hacerlo, ¿nos confirmas respondiendo este correo?\n\nRecuerda que al borrarla se eliminan tus negocios, calificaciones y quejas, y tus links y QR dejan de funcionar.\n\n¡Gracias por haber usado ReviewMe!`;
   }
   return `Hola ${nombre}:\n\n`;
 }
@@ -609,12 +640,17 @@ ${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
     <div class="hilo-cabeza">
       <span class="avatar grande" aria-hidden="true">${esc(String(m.nombre || '?').charAt(0).toUpperCase())}</span>
       <span><a href="/admin/clientes/${m.usuario_id}"><b>${esc(m.nombre)}</b></a><small>${esc(m.email)} · ${fecha(m.creado_en)}</small></span>
-      <span class="pill${m.tipo === 'problema' ? ' alerta' : m.tipo === 'pago' ? ' aviso' : ''}">${esc(TEMAS_SOPORTE[m.tipo] || m.tipo)}</span>
+      <span class="pill${m.tipo === 'problema' || m.tipo === 'baja' ? ' alerta' : m.tipo === 'pago' ? ' aviso' : ''}">${esc(TEMAS_SOPORTE[m.tipo] || m.tipo)}</span>
     </div>
     ${m.periodo ? `<div class="pide-admin">
       <span>Quiere pagar <b>${PERIODOS[m.periodo]?.corto || esc(m.periodo)}</b> del plan <b>${esc(config.planes[m.plan]?.nombre || m.plan || '')}</b></span>
       <small>Hoy tiene: plan ${esc(config.planes[m.plan_actual]?.nombre || m.plan_actual || '')}, cobro ${esc((PERIODOS[m.ciclo_actual]?.nombre || 'Mensual').toLowerCase())}${m.plan && m.plan !== m.plan_actual ? ' · <b>cambia de plan</b>' : ''}</small>
       <a href="/admin/clientes/${m.usuario_id}">Ir a su ficha para registrar el pago →</a>
+    </div>` : ''}
+    ${m.motivo ? `<div class="pide-admin baja">
+      <span>Quiere <b>${m.cuando === 'pausa' ? 'pausar' : 'borrar'}</b> su cuenta · ${esc(CUANDO_BAJA[m.cuando] || '')}</span>
+      <small>Motivo: <b>${esc(MOTIVOS_BAJA[m.motivo] || m.motivo)}</b> · Hoy tiene: plan ${esc(config.planes[m.plan_actual]?.nombre || m.plan_actual || '')}</small>
+      <a href="/admin/clientes/${m.usuario_id}">Ir a su ficha (suspender o eliminar) →</a>
     </div>` : ''}
     ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}
     ${m.respuesta ? `<div class="respuesta"><small>Tu respuesta · ${fecha(m.respondido_en)}</small><p>${esc(m.respuesta)}</p></div>` : ''}

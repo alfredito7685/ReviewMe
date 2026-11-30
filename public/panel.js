@@ -17,7 +17,7 @@
       if (!extras.length) return;
       const revisarTema = () => {
         const tema = f.querySelector('input[name=tipo]:checked')?.value;
-        extras.forEach((x) => { x.hidden = x.dataset.siTema !== tema; });
+        extras.forEach((x) => { x.hidden = !x.dataset.siTema.split(' ').includes(tema); });
       };
       f.querySelectorAll('input[name=tipo]').forEach((r) => r.addEventListener('change', revisarTema));
       revisarTema();

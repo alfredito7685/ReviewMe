@@ -183,17 +183,53 @@ router.post('/admin/soporte/:id', ...soloAdmin, verificarCsrf, (req, res) => {
   res.send(views.adminSoporte(req, db.mensajesSoporte(), { ok: req.body.estado === 'respondido' ? 'Marcado como respondido.' : 'Marcado como nuevo.' }));
 });
 
+// Avisos al cliente cuando tú suspendes, reactivas o eliminas su cuenta (cada uno gasta 1 correo de Resend)
+function textoAviso(u, accion) {
+  const sop = config.soporte.email;
+  const contacto = sop ? `escríbenos a ${sop}` : 'contáctanos';
+  const firma = `\n\n— Equipo de ${config.marca.completa}${sop ? `\n${sop}` : ''}`;
+  const producto = config.marca.producto;
+  if (accion === 'suspendida') return {
+    subject: `Tu cuenta de ${producto} fue suspendida`,
+    text: `Hola ${u.nombre}:\n\nTu cuenta de ${producto} fue suspendida. Mientras esté así, el link y el código QR de tus negocios muestran "no disponible" y no puedes editar tu panel.\n\nNo se borró nada: tus negocios, calificaciones y quejas siguen guardados y todo vuelve a funcionar en cuanto se reactive.\n\nSi crees que es un error o quieres reactivarla, ${contacto} o entra a ${config.baseUrl}/panel/soporte.${firma}`,
+  };
+  if (accion === 'reactivada') return {
+    subject: `Tu cuenta de ${producto} está activa de nuevo`,
+    text: `Hola ${u.nombre}:\n\nTu cuenta de ${producto} ya está activa otra vez. El link y el código QR de tus negocios vuelven a funcionar y puedes entrar a tu panel normalmente:\n${config.baseUrl}/entrar\n\nCualquier duda, ${contacto}.${firma}`,
+  };
+  return {
+    subject: `Tu cuenta de ${producto} fue eliminada`,
+    text: `Hola ${u.nombre}:\n\nTu cuenta de ${producto} (${u.email}) fue eliminada junto con tus negocios, calificaciones y quejas. El link y el código QR de tus negocios ya no funcionan.\n\nGracias por haber usado ${producto}. Si fue un error o algún día quieres volver, ${contacto}.${firma}`,
+  };
+}
+async function avisarCliente(req, u, accion) {
+  if (req.body.avisar !== '1') return '';
+  const sop = config.soporte.email;
+  try {
+    const enviado = await mailer.enviar({
+      to: u.email,
+      from: sop ? `${config.marca.completa} · Soporte <${sop}>` : undefined,
+      replyTo: sop || config.superadminEmail || undefined,
+      ...textoAviso(u, accion),
+    });
+    return enviado ? ` Le avisamos por correo a ${u.email}.` : ' (No se mandó correo: el envío no está configurado.)';
+  } catch (err) {
+    return ` (No se pudo mandar el correo de aviso: ${err.message}.)`;
+  }
+}
+
 // Suspender o reactivar a mano (no borra nada)
-router.post('/admin/usuarios/:id/suspender', ...soloAdmin, verificarCsrf, (req, res) => {
+router.post('/admin/usuarios/:id/suspender', ...soloAdmin, verificarCsrf, async (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
   const si = req.body.suspender === '1';
   db.fijarSuspendido(u.id, si);
-  res.send(vistaCliente(req, u, { ok: si ? `Cuenta suspendida. El link y el QR de ${u.nombre} muestran "no disponible".` : 'Cuenta reactivada: ya funciona todo de nuevo.' }));
+  const aviso = await avisarCliente(req, u, si ? 'suspendida' : 'reactivada');
+  res.send(vistaCliente(req, u, { ok: (si ? `Cuenta suspendida. El link y el QR de ${u.nombre} muestran "no disponible".` : 'Cuenta reactivada: ya funciona todo de nuevo.') + aviso }));
 });
 
 // Eliminar para siempre: pide escribir su correo para confirmar
-router.post('/admin/usuarios/:id/eliminar', ...soloAdmin, verificarCsrf, (req, res) => {
+router.post('/admin/usuarios/:id/eliminar', ...soloAdmin, verificarCsrf, async (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
   if (String(req.body.confirmar || '').trim().toLowerCase() !== u.email) {
@@ -201,7 +237,8 @@ router.post('/admin/usuarios/:id/eliminar', ...soloAdmin, verificarCsrf, (req, r
   }
   const archivos = db.borrarUsuario(u.id);
   archivos.forEach((f) => borrarArchivo(f.nombre, f.privado));
-  res.send(views.adminClientes(req, clientes(), { ok: `Se eliminó la cuenta de ${u.nombre} (${u.email}) con todos sus datos.` }));
+  const aviso = await avisarCliente(req, u, 'eliminada');
+  res.send(views.adminClientes(req, clientes(), { ok: `Se eliminó la cuenta de ${u.nombre} (${u.email}) con todos sus datos.${aviso}` }));
 });
 
 router.post('/admin/usuarios/:id/plan', ...soloAdmin, verificarCsrf, (req, res) => {

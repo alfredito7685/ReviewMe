@@ -95,7 +95,7 @@ for (const col of ['pagado_hasta', 'aviso_vence', 'aviso_suspension', 'ultimo_ac
 // ciclo de cobro: 'mensual' o 'anual' (al registrar un pago se suma 1 mes o 1 año)
 // Soporte de pagos: periodo y plan que pide el cliente
 const colSoporte = db.prepare('PRAGMA table_info(soporte)').all().map((c) => c.name);
-for (const col of ['periodo', 'plan', 'respuesta', 'respondido_en']) if (!colSoporte.includes(col)) db.exec(`ALTER TABLE soporte ADD COLUMN ${col} TEXT`);
+for (const col of ['periodo', 'plan', 'respuesta', 'respondido_en', 'motivo', 'cuando']) if (!colSoporte.includes(col)) db.exec(`ALTER TABLE soporte ADD COLUMN ${col} TEXT`);
 // suspendido: suspensión manual del admin (independiente del pago)
 if (!colUsuarios.includes('suspendido')) db.exec('ALTER TABLE usuarios ADD COLUMN suspendido INTEGER NOT NULL DEFAULT 0');
 if (!colUsuarios.includes('ciclo')) db.exec("ALTER TABLE usuarios ADD COLUMN ciclo TEXT NOT NULL DEFAULT 'mensual'");
@@ -162,8 +162,8 @@ module.exports = {
   },
 
   // ----- Soporte: mensajes de los clientes para el admin -----
-  crearMensajeSoporte: ({ usuarioId, tipo, mensaje, periodo = null, plan = null }) =>
-    Number(q('INSERT INTO soporte (usuario_id, tipo, mensaje, periodo, plan) VALUES (?, ?, ?, ?, ?)').run(usuarioId, tipo, mensaje, periodo, plan).lastInsertRowid),
+  crearMensajeSoporte: ({ usuarioId, tipo, mensaje, periodo = null, plan = null, motivo = null, cuando = null }) =>
+    Number(q('INSERT INTO soporte (usuario_id, tipo, mensaje, periodo, plan, motivo, cuando) VALUES (?, ?, ?, ?, ?, ?, ?)').run(usuarioId, tipo, mensaje, periodo, plan, motivo, cuando).lastInsertRowid),
   mensajesSoporteDe: (usuarioId) => q('SELECT * FROM soporte WHERE usuario_id = ? ORDER BY id DESC LIMIT 50').all(usuarioId),
   mensajesSoporte: () => q(`SELECT s.*, u.nombre, u.email, u.plan AS plan_actual, u.ciclo AS ciclo_actual FROM soporte s JOIN usuarios u ON u.id = s.usuario_id
     ORDER BY (s.estado = 'nuevo') DESC, s.id DESC LIMIT 300`).all(),

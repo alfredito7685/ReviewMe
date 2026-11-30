@@ -28,7 +28,8 @@ router.use((req, res, next) => {
 });
 
 // ----- Soporte: el cliente nos escribe; se guarda en el panel de admin y nos llega por correo -----
-const TIPOS_SOPORTE = { duda: 'Tengo una duda', mejora: 'Idea o mejora', pago: 'Pagos y suscripción', problema: 'Algo no funciona', otro: 'Otro tema' };
+const TIPOS_SOPORTE = { duda: 'Tengo una duda', mejora: 'Idea o mejora', pago: 'Pagos y suscripción', problema: 'Algo no funciona', baja: 'Borrar mi cuenta', otro: 'Otro tema' };
+const { MOTIVOS_BAJA, CUANDO_BAJA } = require('../lib/baja');
 
 router.get('/soporte', (req, res) => res.send(views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, tipo: req.query.tema })));
 
@@ -38,27 +39,38 @@ router.post('/soporte', limite('soporte', 10, 60 * 60e3), verificarCsrf, async (
   // Pagos: el cliente elige cuánto tiempo y qué plan quiere, así se le contesta en un solo correo
   const periodo = tipo === 'pago' && suscripcion.PERIODOS[req.body.periodo] ? req.body.periodo : null;
   const plan = tipo === 'pago' && config.planes[req.body.plan] ? req.body.plan : null;
+  // Baja: por qué se va y qué quiere que pase (no se borra nada hasta que lo hagamos nosotros)
+  const motivo = tipo === 'baja' && MOTIVOS_BAJA[req.body.motivo] ? req.body.motivo : null;
+  const cuando = tipo === 'baja' && CUANDO_BAJA[req.body.cuando] ? req.body.cuando : null;
   const vista = (extra) => views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, ...extra });
+  if (tipo === 'baja' && (!motivo || !cuando)) {
+    return res.status(400).send(vista({ tipo, mensaje, motivo, cuando, errores: ['Dinos por qué quieres borrar tu cuenta y qué quieres que pase con ella.'] }));
+  }
+  if (motivo === 'otro' && mensaje.length < 5) {
+    return res.status(400).send(vista({ tipo, mensaje, motivo, cuando, errores: ['Cuéntanos tu motivo en el mensaje.'] }));
+  }
   if (tipo === 'pago' && (!periodo || !plan)) {
     return res.status(400).send(vista({ tipo, mensaje, periodo, plan, errores: ['Elige cuánto tiempo quieres pagar y qué plan te interesa.'] }));
   }
-  if (!periodo && mensaje.length < 5) {
+  if (!periodo && !motivo && mensaje.length < 5) {
     return res.status(400).send(vista({ tipo, mensaje, errores: ['Escribe tu mensaje (al menos unas palabras).'] }));
   }
-  db.crearMensajeSoporte({ usuarioId: req.usuario.id, tipo, mensaje, periodo, plan });
+  db.crearMensajeSoporte({ usuarioId: req.usuario.id, tipo, mensaje, periodo, plan, motivo, cuando });
   // Además del panel, nos avisa por correo (si falla, el mensaje ya quedó guardado)
   const para = config.soporte.email || config.superadminEmail;
   if (para) {
     const pide = periodo ? `Quiere pagar: ${suscripcion.PERIODOS[periodo].corto} · Plan ${config.planes[plan].nombre}\n` +
-      `Hoy tiene: Plan ${config.planes[req.usuario.plan]?.nombre || req.usuario.plan} · cobro ${suscripcion.PERIODOS[suscripcion.periodo(req.usuario.ciclo)].nombre.toLowerCase()}\n\n` : '';
+      `Hoy tiene: Plan ${config.planes[req.usuario.plan]?.nombre || req.usuario.plan} · cobro ${suscripcion.PERIODOS[suscripcion.periodo(req.usuario.ciclo)].nombre.toLowerCase()}\n\n`
+      : motivo ? `QUIERE BORRAR SU CUENTA\nMotivo: ${MOTIVOS_BAJA[motivo]}\nQué quiere: ${CUANDO_BAJA[cuando]}\n\n` : '';
     mailer.enviar({
       to: para, replyTo: req.usuario.email,
-      subject: `[Soporte] ${TIPOS_SOPORTE[tipo]}${periodo ? ` (${suscripcion.PERIODOS[periodo].corto}, ${config.planes[plan].nombre})` : ''} · ${req.usuario.nombre}`,
+      subject: `[Soporte] ${TIPOS_SOPORTE[tipo]}${periodo ? ` (${suscripcion.PERIODOS[periodo].corto}, ${config.planes[plan].nombre})` : motivo ? ` (${MOTIVOS_BAJA[motivo]})` : ''} · ${req.usuario.nombre}`,
       text: `${req.usuario.nombre} (${req.usuario.email}) escribió a soporte.\nTema: ${TIPOS_SOPORTE[tipo]}\n${pide}${mensaje || '(sin mensaje)'}\n\nResponde a este correo para contestarle, o míralo en ${config.baseUrl}/admin/soporte`,
     }).catch((err) => console.error('No se pudo avisar del mensaje de soporte:', err.message));
   }
   res.send(vista({ ok: periodo
     ? `Listo, recibimos tu solicitud: ${suscripcion.PERIODOS[periodo].corto} del plan ${config.planes[plan].nombre}. Te mandamos por correo cómo pagar.`
+    : motivo ? 'Recibimos tu solicitud. Todavía no se borró nada: te escribimos a tu correo para confirmarlo contigo.'
     : 'Listo, recibimos tu mensaje. Te contestamos a tu correo lo antes posible.' }));
 });
 

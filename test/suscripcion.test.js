@@ -347,3 +347,64 @@ test('responder desde el panel: sale desde soporte@, se guarda y el cliente lo v
     mailer.enviar = original;
   }
 });
+
+test('suspender, reactivar y eliminar: con la casilla marcada le avisa al cliente; sin ella, no', async () => {
+  const mailer = require('../mailer');
+  const original = mailer.enviar;
+  const enviados = [];
+  mailer.enviar = async (c) => { enviados.push(c); return true; };
+  try {
+    const id = db.crearUsuario({ nombre: 'Aviso', email: 'aviso@ejemplo.com', passHash: hashPassword('aviso-1234') });
+    let c = await csrfDe(admin, `/admin/clientes/${id}`);
+    let r = await admin.form(`/admin/usuarios/${id}/suspender`, { _csrf: c, suspender: '1', avisar: '1' });
+    assert.match(await r.text(), /Le avisamos por correo a aviso@ejemplo\.com/);
+    assert.strictEqual(enviados.at(-1).to, 'aviso@ejemplo.com');
+    assert.match(enviados.at(-1).subject, /fue suspendida/);
+    assert.match(enviados.at(-1).text, /No se borró nada/);
+    c = await csrfDe(admin, `/admin/clientes/${id}`);
+    await admin.form(`/admin/usuarios/${id}/suspender`, { _csrf: c, suspender: '0', avisar: '1' });
+    assert.match(enviados.at(-1).subject, /activa de nuevo/);
+    c = await csrfDe(admin, `/admin/clientes/${id}`);
+    await admin.form(`/admin/usuarios/${id}/suspender`, { _csrf: c, suspender: '1' }); // sin casilla
+    assert.strictEqual(enviados.length, 2);
+    c = await csrfDe(admin, `/admin/clientes/${id}`);
+    r = await admin.form(`/admin/usuarios/${id}/eliminar`, { _csrf: c, confirmar: 'aviso@ejemplo.com', avisar: '1' });
+    assert.match(await r.text(), /Se eliminó la cuenta[\s\S]*Le avisamos por correo/);
+    assert.match(enviados.at(-1).subject, /fue eliminada/);
+    // Si el correo falla, la acción se hace igual y te lo dice
+    const id2 = db.crearUsuario({ nombre: 'Falla', email: 'falla@ejemplo.com', passHash: hashPassword('falla-1234') });
+    mailer.enviar = async () => { throw new Error('Resend caído'); };
+    c = await csrfDe(admin, `/admin/clientes/${id2}`);
+    r = await admin.form(`/admin/usuarios/${id2}/suspender`, { _csrf: c, suspender: '1', avisar: '1' });
+    assert.match(await r.text(), /No se pudo mandar el correo de aviso: Resend caído/);
+    assert.strictEqual(db.usuarioPorId(id2).suspendido, 1);
+  } finally {
+    mailer.enviar = original;
+  }
+});
+
+test('soporte «Borrar mi cuenta»: pide motivo y qué quiere, no borra nada y el admin lo ve claro', async () => {
+  fijar(30);
+  let csrf = await csrfDe(dueno, '/panel/soporte');
+  const pagina = await (await dueno('/panel/soporte')).text();
+  assert.match(pagina, /Borrar mi cuenta/);
+  assert.match(pagina, /No se puede recuperar/);
+  let r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'baja', mensaje: '' });
+  assert.strictEqual(r.status, 400);
+  assert.match(await r.text(), /por qué quieres borrar/);
+  csrf = await csrfDe(dueno, '/panel/soporte');
+  r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'baja', motivo: 'otro', cuando: 'ya', mensaje: '' });
+  assert.strictEqual(r.status, 400); // "otro motivo" necesita que lo cuente
+  csrf = await csrfDe(dueno, '/panel/soporte');
+  r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'baja', motivo: 'caro', cuando: 'fin', mensaje: '' });
+  assert.strictEqual(r.status, 200);
+  assert.match(await r.text(), /Todavía no se borró nada/);
+  assert.ok(db.usuarioPorId(cliente));
+  const m = db.mensajesSoporteDe(cliente)[0];
+  assert.strictEqual(m.motivo, 'caro');
+  assert.strictEqual(m.cuando, 'fin');
+  const adm = await (await admin('/admin/soporte')).text();
+  assert.match(adm, /Quiere <b>borrar<\/b> su cuenta/);
+  assert.match(adm, /Es muy caro para mí/);
+  assert.match(adm, /suspender o eliminar/);
+});
