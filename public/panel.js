@@ -11,6 +11,18 @@
   function iniciar(raiz) {
     pintarBoton();
 
+    // Soporte: las opciones de pago solo se ven con el tema "Pagos y suscripción"
+    raiz.querySelectorAll('form').forEach((f) => {
+      const extras = f.querySelectorAll('[data-si-tema]');
+      if (!extras.length) return;
+      const revisarTema = () => {
+        const tema = f.querySelector('input[name=tipo]:checked')?.value;
+        extras.forEach((x) => { x.hidden = x.dataset.siTema !== tema; });
+      };
+      f.querySelectorAll('input[name=tipo]').forEach((r) => r.addEventListener('change', revisarTema));
+      revisarTema();
+    });
+
     // Formularios que se guardan solos al cambiar una opción (plan y forma de cobro del cliente)
     raiz.querySelectorAll('form[data-autoguardar]').forEach((f) => {
       f.querySelectorAll('.sin-js').forEach((b) => (b.hidden = true));
@@ -49,7 +61,7 @@
       let tocada = false;
       fechaPago.addEventListener('input', () => { tocada = true; });
       ciclo.querySelectorAll('input[name=ciclo]').forEach((r) => r.addEventListener('change', () => {
-        if (!tocada && r.checked) fechaPago.value = r.value === 'anual' ? ciclo.dataset.fechaAnual : ciclo.dataset.fechaMensual;
+        if (!tocada && r.checked) fechaPago.value = ciclo.dataset['fecha' + r.value.charAt(0).toUpperCase() + r.value.slice(1)] || fechaPago.value;
       }));
     }
     const sucursales = raiz.querySelector('[data-si-tipo]');

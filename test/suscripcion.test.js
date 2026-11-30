@@ -265,16 +265,26 @@ test('soporte: el cliente escribe (aunque esté suspendido), se guarda y el admi
   const csrf = html.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
   let r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'pago', mensaje: 'Hola' });
   assert.strictEqual(r.status, 400);
-  r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'pago', mensaje: '¿Cómo pago la renovación? <b>gracias</b>' });
+  assert.match(await r.text(), /Elige cuánto tiempo quieres pagar/); // pagos: pide periodo y plan
+  r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'pago', periodo: 'trimestral', plan: 'profesional', mensaje: '¿Cómo pago la renovación? <b>gracias</b>' });
   assert.strictEqual(r.status, 200);
   const t = await r.text();
-  assert.match(t, /recibimos tu mensaje/);
+  assert.match(t, /recibimos tu solicitud: 3 meses del plan Profesional/);
   assert.match(t, /&lt;b&gt;gracias/); // escapado
+  const guardado = db.mensajesSoporte()[0];
+  assert.strictEqual(guardado.periodo, 'trimestral');
+  assert.strictEqual(guardado.plan, 'profesional');
+  // Una duda normal no lleva periodo aunque lo manden
+  await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'duda', periodo: 'anual', plan: 'agencias', mensaje: 'Pregunta normal' });
+  assert.strictEqual(db.mensajesSoporte().find((m) => m.mensaje === 'Pregunta normal').periodo, null);
   // El admin lo ve, con el globito en el menú, y lo marca como respondido
   const adm = await (await admin('/admin/soporte')).text();
   assert.match(adm, /¿Cómo pago la renovación\?/);
   assert.match(adm, /class="burbuja"/);
   assert.match(adm, /mailto:carlos@ejemplo\.com/);
+  assert.match(adm, /Quiere pagar <b>3 meses<\/b> del plan <b>Profesional<\/b>/);
+  assert.match(adm, /cambia de plan/);
+  db.mensajesSoporte().filter((m) => m.estado === 'nuevo').slice(1).forEach((m) => db.marcarSoporte(m.id, 'respondido'));
   const id = db.mensajesSoporte()[0].id;
   const c = await csrfDe(admin, '/admin/soporte');
   await admin.form(`/admin/soporte/${id}`, { _csrf: c, estado: 'respondido' });
@@ -282,4 +292,20 @@ test('soporte: el cliente escribe (aunque esté suspendido), se guarda y el admi
   // Un dueño no puede ver la bandeja del admin
   assert.strictEqual((await dueno('/admin/soporte')).status, 404);
   fijar(30);
+});
+
+test('pago trimestral: cada pago suma 3 meses y se avisa 7 días antes', async () => {
+  fijar(10);
+  let c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  await admin.form(`/admin/usuarios/${cliente}/plan`, { _csrf: c, plan: 'basico', ciclo: 'trimestral' });
+  assert.strictEqual(db.usuarioPorId(cliente).ciclo, 'trimestral');
+  const html = await (await admin(`/admin/clientes/${cliente}`)).text();
+  assert.match(html, /Registrar pago \(\+3 meses\)/);
+  c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: c });
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarMeses(s.sumarDias(hoy, 10), 3));
+  assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'trimestral', pagado_hasta: s.sumarDias(hoy, 6) }).estado, 'por_vencer');
+  assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'mensual', pagado_hasta: s.sumarDias(hoy, 6) }).estado, 'activa');
+  c = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  await admin.form(`/admin/usuarios/${cliente}/plan`, { _csrf: c, plan: 'basico', ciclo: 'mensual' });
 });

@@ -77,12 +77,13 @@ const clientes = () => db.listarUsuarios().filter((u) => !esCuentaAdmin(u)).map(
 const soloAdmin = [requiereLogin, requiereSuperadmin];
 
 // Fechas sugeridas para el primer pago según el ciclo
-const fechasIniciales = () => ({ mensual: suscripcion.sumarMeses(suscripcion.hoy(), 1), anual: suscripcion.sumarMeses(suscripcion.hoy(), 12) });
+const fechasDesdeHoy = () => Object.fromEntries(Object.entries(suscripcion.PERIODOS).map(([k, p]) => [k, suscripcion.sumarMeses(suscripcion.hoy(), p.meses)]));
+const fechasIniciales = fechasDesdeHoy;
 
 function vistaCliente(req, u, opciones = {}) {
   const fresco = db.usuarioPorId(u.id);
   const conUso = db.listarUsuarios().find((x) => x.id === u.id) || fresco;
-  const reinicio = { mensual: suscripcion.sumarMeses(suscripcion.hoy(), 1), anual: suscripcion.sumarMeses(suscripcion.hoy(), 12) };
+  const reinicio = fechasDesdeHoy();
   return views.adminCliente(req, { ...conUso, suscripcion: suscripcion.estado(fresco) }, db.negociosDeUsuario(u.id),
     { ...opciones, codigo: suscripcion.codigoReinicio(fresco), reinicio });
 }
@@ -99,7 +100,7 @@ router.get('/admin/nueva', ...soloAdmin, (req, res) => res.send(views.adminNueva
 router.post('/admin/usuarios', ...soloAdmin, verificarCsrf, (req, res) => {
   const { errores, datos } = validarUsuario(req.body);
   const plan = config.planes[req.body.plan] ? req.body.plan : 'basico';
-  const ciclo = req.body.ciclo === 'anual' ? 'anual' : 'mensual';
+  const ciclo = suscripcion.periodo(req.body.ciclo);
   // Sin el campo: se cobra el primer periodo del ciclo. Con el campo vacío: no vence (cuentas internas o de cortesía).
   const campo = req.body.pagado_hasta;
   const pagadoHasta = campo === undefined ? fechasIniciales()[ciclo] : String(campo).trim();
@@ -121,9 +122,11 @@ router.get('/admin/clientes/:id', ...soloAdmin, (req, res) => {
 router.post('/admin/usuarios/:id/pago', ...soloAdmin, verificarCsrf, (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
-  const meses = req.body.periodo === 'anual' ? 12 : req.body.periodo === 'mensual' ? 1 : suscripcion.mesesDelCiclo(u);
+  const p = suscripcion.PERIODOS[req.body.periodo];
+  const meses = p ? p.meses : suscripcion.mesesDelCiclo(u);
   const nueva = suscripcion.registrarPago(u, meses);
-  res.send(vistaCliente(req, u, { ok: `Pago registrado (${meses === 12 ? '1 año' : '1 mes'}). ${u.nombre} queda pagado hasta el ${views.fechaCorta(nueva)}.` }));
+  const texto = Object.values(suscripcion.PERIODOS).find((x) => x.meses === meses)?.corto || `${meses} meses`;
+  res.send(vistaCliente(req, u, { ok: `Pago registrado (${texto}). ${u.nombre} queda pagado hasta el ${views.fechaCorta(nueva)}.` }));
 });
 
 // Fijar la fecha a mano (vacío = sin vencimiento)
@@ -143,9 +146,9 @@ router.post('/admin/usuarios/:id/reiniciar', ...soloAdmin, verificarCsrf, (req, 
   if (String(req.body.confirmar || '').trim() !== suscripcion.codigoReinicio(u)) {
     return res.status(400).send(vistaCliente(req, u, { errores: ['El código no coincide. No se cambió nada: revisa el código de 4 cifras y vuelve a intentarlo.'] }));
   }
-  const meses = req.body.periodo === 'anual' ? 12 : 1;
-  const nueva = suscripcion.reiniciar(u, meses);
-  res.send(vistaCliente(req, u, { ok: `Suscripción reiniciada: ${u.nombre} queda pagado de hoy al ${views.fechaCorta(nueva)} (${meses === 12 ? '1 año' : '1 mes'}).` }));
+  const p = suscripcion.PERIODOS[suscripcion.periodo(req.body.periodo)];
+  const nueva = suscripcion.reiniciar(u, p.meses);
+  res.send(vistaCliente(req, u, { ok: `Suscripción reiniciada: ${u.nombre} queda pagado de hoy al ${views.fechaCorta(nueva)} (${p.corto}).` }));
 });
 
 // Mensajes de soporte de los clientes
@@ -180,9 +183,9 @@ router.post('/admin/usuarios/:id/plan', ...soloAdmin, verificarCsrf, (req, res) 
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
   if (config.planes[req.body.plan]) db.cambiarPlan(u.id, req.body.plan);
-  if (req.body.ciclo === 'anual' || req.body.ciclo === 'mensual') db.fijarCiclo(u.id, req.body.ciclo);
+  if (suscripcion.PERIODOS[req.body.ciclo]) db.fijarCiclo(u.id, req.body.ciclo);
   const n = db.usuarioPorId(u.id);
-  res.send(vistaCliente(req, u, { ok: `Guardado: plan ${config.planes[n.plan]?.nombre || n.plan}, cobro ${n.ciclo}. El botón de pago ahora suma 1 ${n.ciclo === 'anual' ? 'año' : 'mes'}.` }));
+  res.send(vistaCliente(req, u, { ok: `Guardado: plan ${config.planes[n.plan]?.nombre || n.plan}, cobro ${suscripcion.PERIODOS[suscripcion.periodo(n.ciclo)].nombre.toLowerCase()}. El botón de pago ahora suma ${suscripcion.PERIODOS[suscripcion.periodo(n.ciclo)].corto}.` }));
 });
 
 module.exports = router;

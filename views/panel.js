@@ -334,7 +334,9 @@ const ESTADOS = {
   suspendida: ['Suspendida', 'pill alerta'],
 };
 
-const CICLOS = { mensual: 'Mensual', anual: 'Anual' };
+const { PERIODOS } = require('../lib/suscripcion');
+const CICLOS = Object.fromEntries(Object.entries(PERIODOS).map(([k, p]) => [k, p.nombre]));
+const avisoTxt = (k) => (k === 'anual' ? config.suscripcion.diasAvisoAnual : k === 'trimestral' ? config.suscripcion.diasAvisoTrimestral : config.suscripcion.diasAviso);
 const nombrePlan = (k) => esc(config.planes[k]?.nombre || k);
 const opcionesPlan = (actual) => Object.entries(config.planes)
   .map(([k, p]) => `<option value="${k}"${k === actual ? ' selected' : ''}>${esc(p.nombre)} · ${limiteTxt(p.negocios)} negocio${p.negocios === 1 ? '' : 's'}</option>`).join('');
@@ -404,8 +406,8 @@ ${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
 // ---------- Admin: ficha de un cliente ----------
 function adminCliente(req, u, negocios, { errores: e = [], ok, codigo = '', reinicio = {} } = {}) {
   const est = u.suscripcion;
-  const ciclo = u.ciclo === 'anual' ? 'anual' : 'mensual';
-  const otro = ciclo === 'anual' ? 'mensual' : 'anual';
+  const ciclo = PERIODOS[u.ciclo] ? u.ciclo : 'mensual';
+  const otros = Object.keys(PERIODOS).filter((k) => k !== ciclo);
   const resumenVence = est.manual ? 'La suspendiste a mano. Su link y su QR muestran "no disponible" hasta que la reactives.'
     : est.estado === 'sin_vencimiento' ? 'Esta cuenta no vence.'
     : est.estado === 'suspendida' ? `Venció el ${esc(fechaCorta(est.vence))}. Su link y su QR muestran "no disponible".`
@@ -425,9 +427,9 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
     <p class="vence-grande">${resumenVence}</p>
     <p class="nota">Plan <b>${nombrePlan(u.plan)}</b> · Pago <b>${CICLOS[ciclo].toLowerCase()}</b></p>
     <form method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}
-      <button class="primario ancho">Registrar pago (+1 ${ciclo === 'anual' ? 'año' : 'mes'})</button></form>
-    <form class="en-linea centro" method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}<input type="hidden" name="periodo" value="${otro}">
-      <button class="link">o registrar 1 ${otro === 'anual' ? 'año' : 'mes'} esta vez</button></form>
+      <button class="primario ancho">Registrar pago (+${PERIODOS[ciclo].corto})</button></form>
+    <div class="pago-otro"><span class="nota">o registrar esta vez:</span>${otros.map((k) => `
+      <form method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}<input type="hidden" name="periodo" value="${k}"><button class="link">+${PERIODOS[k].corto}</button></form>`).join('<span class="nota">·</span>')}</div>
     <details class="mas">
       <summary>Fijar la fecha a mano</summary>
       <form class="en-linea" method="post" action="/admin/usuarios/${u.id}/vence">${csrf(req)}
@@ -438,8 +440,8 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
       <summary>Reiniciar suscripción desde hoy…</summary>
       <p class="nota">Borra el periodo que tenía${u.pagado_hasta ? ` (hasta el ${esc(fechaCorta(u.pagado_hasta))})` : ''} y empieza uno nuevo <b>desde hoy</b>. Úsalo si te equivocaste al registrar pagos.</p>
       <form method="post" action="/admin/usuarios/${u.id}/reiniciar">${csrf(req)}
-        <div class="opciones-plan dos-opciones">${['mensual', 'anual'].map((k) => `<label class="opcion"><input type="radio" name="periodo" value="${k}"${k === ciclo ? ' checked' : ''}>
-          <span><b>1 ${k === 'anual' ? 'año' : 'mes'}</b><small>Hoy → ${esc(fechaCorta(reinicio[k]))}</small></span></label>`).join('')}</div>
+        <div class="opciones-plan">${Object.entries(PERIODOS).map(([k, p]) => `<label class="opcion"><input type="radio" name="periodo" value="${k}"${k === ciclo ? ' checked' : ''}>
+          <span><b>${p.corto}</b><small>Hoy → ${esc(fechaCorta(reinicio[k]))}</small></span></label>`).join('')}</div>
         <label>Para confirmar, escribe este código: <span class="codigo">${esc(codigo)}</span>
           <input name="confirmar" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
         <button class="secundario aviso-btn">Reiniciar suscripción</button>
@@ -451,8 +453,8 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
     <form method="post" action="/admin/usuarios/${u.id}/plan" data-autoguardar>${csrf(req)}
       <label>Plan<select name="plan">${opcionesPlan(u.plan)}</select></label>
       <fieldset class="opciones-ciclo"><legend>Cobro</legend>
-        ${['mensual', 'anual'].map((k) => `<label class="opcion"><input type="radio" name="ciclo" value="${k}"${k === ciclo ? ' checked' : ''}>
-          <span><b>${CICLOS[k]}</b><small>${k === 'anual' ? `Cada pago suma 1 año. Aviso ${config.suscripcion.diasAvisoAnual} días antes.` : `Cada pago suma 1 mes. Aviso ${config.suscripcion.diasAviso} días antes.`}</small></span></label>`).join('')}
+        ${Object.entries(PERIODOS).map(([k, p]) => `<label class="opcion"><input type="radio" name="ciclo" value="${k}"${k === ciclo ? ' checked' : ''}>
+          <span><b>${p.nombre}</b><small>Cada pago suma ${p.corto}. Aviso ${avisoTxt(k)} días antes.</small></span></label>`).join('')}
       </fieldset>
       <p class="nota guardado-solo">Los cambios se guardan solos y el botón de pago se ajusta.</p>
       <button class="secundario sin-js">Guardar cambios</button>
@@ -497,7 +499,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
 // ---------- Admin: crear una cuenta ----------
 function adminNueva(req, { errores: e = [], valores: v = {}, fechas = {} } = {}) {
   const plan = v.plan || 'basico';
-  const ciclo = v.ciclo === 'anual' ? 'anual' : 'mensual';
+  const ciclo = PERIODOS[v.ciclo] ? v.ciclo : 'mensual';
   const fechaIni = v.pagado_hasta !== undefined ? v.pagado_hasta : fechas[ciclo];
   return layout(req, 'Nueva cuenta', `
 <section class="medio">
@@ -518,12 +520,12 @@ function adminNueva(req, { errores: e = [], valores: v = {}, fechas = {} } = {})
         <span><b>${esc(p.nombre)}</b><small>${p.negocios === Infinity ? 'Negocios ilimitados' : `${p.negocios} negocio${p.negocios === 1 ? '' : 's'}`}</small></span></label>`).join('')}
     </div>
     <h2 class="sep">Cobro</h2>
-    <div class="opciones-plan dos-opciones" data-ciclo-nuevo data-fecha-mensual="${esc(fechas.mensual || '')}" data-fecha-anual="${esc(fechas.anual || '')}">
-      ${['mensual', 'anual'].map((k) => `<label class="opcion"><input type="radio" name="ciclo" value="${k}"${k === ciclo ? ' checked' : ''}>
-        <span><b>${CICLOS[k]}</b><small>${k === 'anual' ? 'Paga una vez al año' : 'Paga cada mes'}</small></span></label>`).join('')}
+    <div class="opciones-plan" data-ciclo-nuevo${Object.keys(PERIODOS).map((k) => ` data-fecha-${k}="${esc(fechas[k] || '')}"`).join('')}>
+      ${Object.entries(PERIODOS).map(([k, p]) => `<label class="opcion"><input type="radio" name="ciclo" value="${k}"${k === ciclo ? ' checked' : ''}>
+        <span><b>${p.nombre}</b><small>${k === 'anual' ? 'Paga una vez al año' : k === 'trimestral' ? 'Paga cada 3 meses' : 'Paga cada mes'}</small></span></label>`).join('')}
     </div>
     <label>Pagado hasta<input type="date" name="pagado_hasta" value="${esc(fechaIni || '')}" data-pagado-hasta>
-      <small>Se llena solo con 1 mes o 1 año desde hoy. Vacío = la cuenta no vence (pruebas o cortesía).</small></label>
+      <small>Se llena solo según el cobro (1 mes, 3 meses o 1 año desde hoy). Vacío = la cuenta no vence (pruebas o cortesía).</small></label>
     <button class="primario ancho">Crear cuenta</button>
   </form>
 </section>`);
@@ -531,8 +533,22 @@ function adminNueva(req, { errores: e = [], valores: v = {}, fechas = {} } = {})
 
 // ---------- Soporte (cliente) ----------
 const ESTADO_SOPORTE = { nuevo: ['Enviado', 'pill'], respondido: ['Respondido', 'pill ok'] };
-function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', ok, errores: e = [] } = {}) {
+// Explicación de cada periodo y plan para que el cliente elija sin dudas
+const EXPLICA_PERIODO = {
+  mensual: 'Pagas mes a mes. Ideal para empezar y probar sin comprometerte.',
+  trimestral: 'Un solo pago cada 3 meses. Te olvidas de pagar cada mes.',
+  anual: 'Un solo pago al año. Lo más cómodo: no te preocupas en todo el año.',
+};
+const EXPLICA_PLAN = {
+  basico: 'Para un solo local o negocio.',
+  profesional: 'Para varias sucursales o varias marcas.',
+  agencias: 'Para agencias o quien maneja negocios de otros.',
+};
+function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', periodo, plan, ok, errores: e = [] } = {}) {
   const elegido = tipos[tipo] ? tipo : 'duda';
+  const u = req.usuario;
+  const periodoSel = PERIODOS[periodo] ? periodo : (PERIODOS[u.ciclo] ? u.ciclo : 'mensual');
+  const planSel = config.planes[plan] ? plan : (config.planes[u.plan] ? u.plan : 'basico');
   return layout(req, 'Soporte', `
 <section class="medio">
   <div class="titulo-fila"><div><p class="ceja">ReviewMe · Soporte</p><h1>¿En qué te ayudamos?</h1>
@@ -542,7 +558,18 @@ function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', ok, errores: e
     <fieldset class="temas"><legend>Tema</legend>
       ${Object.entries(tipos).map(([k, t]) => `<label class="tema"><input type="radio" name="tipo" value="${k}"${k === elegido ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}
     </fieldset>
-    <label>Tu mensaje<textarea name="mensaje" rows="6" maxlength="3000" required placeholder="Cuéntanos con detalle. Si es un problema, dinos qué estabas haciendo y qué pasó.">${esc(mensaje)}</textarea></label>
+    <div class="pago-opciones" data-si-tema="pago">
+      <fieldset class="opciones-pago"><legend>¿Cuánto tiempo quieres pagar?</legend>
+        <div class="opciones-plan">${Object.entries(PERIODOS).map(([k, p]) => `<label class="opcion"><input type="radio" name="periodo" value="${k}"${k === periodoSel ? ' checked' : ''}>
+          <span><b>${p.corto}</b><small>${EXPLICA_PERIODO[k]} Te avisamos ${avisoTxt(k)} días antes de que venza.</small></span></label>`).join('')}</div>
+      </fieldset>
+      <fieldset class="opciones-pago"><legend>¿Qué plan te interesa?</legend>
+        <div class="opciones-plan">${Object.entries(config.planes).map(([k, p]) => `<label class="opcion"><input type="radio" name="plan" value="${k}"${k === planSel ? ' checked' : ''}>
+          <span><b>${esc(p.nombre)}${k === u.plan ? ' <i class="actual">Tu plan actual</i>' : ''}</b><small>${p.negocios === Infinity ? 'Negocios ilimitados' : `${p.negocios} negocio${p.negocios === 1 ? '' : 's'}`}. ${EXPLICA_PLAN[k] || ''}</small></span></label>`).join('')}</div>
+      </fieldset>
+      <p class="nota">Te contestamos por correo con el monto y cómo pagar. Al recibir tu pago, lo registramos y listo.</p>
+    </div>
+    <label>Tu mensaje <span class="suave" data-si-tema="pago">(opcional)</span><textarea name="mensaje" rows="5" maxlength="3000" placeholder="Cuéntanos con detalle. Si es un problema, dinos qué estabas haciendo y qué pasó.">${esc(mensaje)}</textarea></label>
     <button class="primario ancho">${icono('soporte')} Enviar a soporte</button>
   </form>
   ${config.soporte.whatsapp || config.soporte.email ? `<div class="tarjeta otros-medios"><h2>¿Prefieres otro medio?</h2>
@@ -553,7 +580,8 @@ function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', ok, errores: e
   ${mensajes.length ? `<section class="tarjeta"><h2>Tus mensajes</h2>
     <div class="hilos">${mensajes.map((m) => { const [t, c] = ESTADO_SOPORTE[m.estado] || ESTADO_SOPORTE.nuevo; return `
       <div class="hilo"><div class="hilo-cabeza"><b>${esc(tipos[m.tipo] || m.tipo)}</b><span class="${c}">${t}</span><small>${fecha(m.creado_en)}</small></div>
-      <p>${esc(m.mensaje)}</p></div>`; }).join('')}</div></section>` : ''}
+      ${m.periodo ? `<p class="pide">Pediste: <b>${PERIODOS[m.periodo]?.corto || esc(m.periodo)}</b> del plan <b>${esc(config.planes[m.plan]?.nombre || m.plan || '')}</b></p>` : ''}
+      ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}</div>`; }).join('')}</div></section>` : ''}
 </section>`);
 }
 
@@ -572,7 +600,12 @@ ${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
       <span><a href="/admin/clientes/${m.usuario_id}"><b>${esc(m.nombre)}</b></a><small>${esc(m.email)} · ${fecha(m.creado_en)}</small></span>
       <span class="pill${m.tipo === 'problema' ? ' alerta' : m.tipo === 'pago' ? ' aviso' : ''}">${esc(TEMAS_SOPORTE[m.tipo] || m.tipo)}</span>
     </div>
-    <p>${esc(m.mensaje)}</p>
+    ${m.periodo ? `<div class="pide-admin">
+      <span>Quiere pagar <b>${PERIODOS[m.periodo]?.corto || esc(m.periodo)}</b> del plan <b>${esc(config.planes[m.plan]?.nombre || m.plan || '')}</b></span>
+      <small>Hoy tiene: plan ${esc(config.planes[m.plan_actual]?.nombre || m.plan_actual || '')}, cobro ${esc((PERIODOS[m.ciclo_actual]?.nombre || 'Mensual').toLowerCase())}${m.plan && m.plan !== m.plan_actual ? ' · <b>cambia de plan</b>' : ''}</small>
+      <a href="/admin/clientes/${m.usuario_id}">Ir a su ficha para registrar el pago →</a>
+    </div>` : ''}
+    ${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}
     <div class="hilo-acciones">
       <a class="primario" href="mailto:${esc(m.email)}?subject=${encodeURIComponent('Re: ' + (TEMAS_SOPORTE[m.tipo] || 'Soporte') + ' · ReviewMe')}">${icono('correo')} Responder por correo</a>
       <form method="post" action="/admin/soporte/${m.id}">${csrf(req)}<input type="hidden" name="estado" value="${m.estado === 'nuevo' ? 'respondido' : 'nuevo'}">

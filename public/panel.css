@@ -256,6 +256,21 @@ a.fila-cliente:hover .flecha-fila { color: var(--indigo); transform: translateX(
 .vence-grande { font-size: 16px; margin: 4px 0 6px; }
 .codigo { display: inline-block; margin-left: 4px; padding: 2px 10px; border-radius: 8px; background: var(--aviso-fondo); color: var(--aviso-texto); font: 700 16px/1.4 "Space Grotesk", monospace; letter-spacing: .18em; }
 .mas.reiniciar summary { color: var(--aviso-texto); }
+.pago-opciones { margin-bottom: 14px; padding: 14px; border-radius: 12px; background: var(--fondo); border: 1px solid var(--linea); }
+.pago-opciones[hidden] { display: none; }
+.opciones-pago { border: 0; padding: 0; margin: 0 0 6px; }
+.opciones-pago legend { font-size: 13px; font-weight: 600; margin-bottom: 8px; padding: 0; }
+.opciones-pago .opcion { background: var(--superficie); }
+.opciones-pago .opcion small { display: block; margin-top: 2px; line-height: 1.4; }
+.actual { font-style: normal; font-size: 11px; font-weight: 600; color: var(--verde); background: var(--ok-fondo); padding: 1px 7px; border-radius: 999px; margin-left: 4px; white-space: nowrap; }
+.pago-opciones > .nota { margin: 4px 0 0; }
+.pide { margin: 8px 0 0; }
+.pide-admin { display: grid; gap: 2px; margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: var(--aviso-fondo); color: var(--aviso-texto); }
+.pide-admin small { color: inherit; opacity: .9; }
+.pide-admin a { font-weight: 600; font-size: 14px; color: inherit; }
+.pago-otro { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 8px; }
+.pago-otro form { margin: 0; }
+.pago-otro .link { color: var(--enlace); font-weight: 600; }
 .guardado-solo { margin: 0; font-size: 12.5px; }
 .sin-js[hidden] { display: none; }
 .mas { margin-top: 14px; border-top: 1px solid var(--linea); padding-top: 12px; }
@@ -267,7 +282,7 @@ a.fila-cliente:hover .flecha-fila { color: var(--indigo); transform: translateX(
 .opciones-plan { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); margin-bottom: 16px; }
 .opcion { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--borde-campo); border-radius: 12px; padding: 12px; margin: 0; cursor: pointer; font-weight: 400; }
 .opcion:has(input:checked) { border-color: var(--azul); background: var(--azul-suave); box-shadow: 0 0 0 1px var(--azul); }
-.opcion input { margin-top: 3px; accent-color: var(--azul); }
+.opcion input { margin-top: 3px; accent-color: var(--azul); flex-shrink: 0; width: 16px; height: 16px; }
 .opcion b { display: block; }
 .opcion small { color: var(--suave); }
 h2.sep { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--linea); }

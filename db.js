@@ -93,11 +93,15 @@ for (const col of ['pagado_hasta', 'aviso_vence', 'aviso_suspension', 'ultimo_ac
   if (!colUsuarios.includes(col)) db.exec(`ALTER TABLE usuarios ADD COLUMN ${col} TEXT`);
 }
 // ciclo de cobro: 'mensual' o 'anual' (al registrar un pago se suma 1 mes o 1 año)
+// Soporte de pagos: periodo y plan que pide el cliente
+const colSoporte = db.prepare('PRAGMA table_info(soporte)').all().map((c) => c.name);
+for (const col of ['periodo', 'plan']) if (!colSoporte.includes(col)) db.exec(`ALTER TABLE soporte ADD COLUMN ${col} TEXT`);
 // suspendido: suspensión manual del admin (independiente del pago)
 if (!colUsuarios.includes('suspendido')) db.exec('ALTER TABLE usuarios ADD COLUMN suspendido INTEGER NOT NULL DEFAULT 0');
 if (!colUsuarios.includes('ciclo')) db.exec("ALTER TABLE usuarios ADD COLUMN ciclo TEXT NOT NULL DEFAULT 'mensual'");
 
 const q = (sql) => db.prepare(sql);
+const CICLOS_OK = ['mensual', 'trimestral', 'anual'];
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 function slugify(texto) {
@@ -120,7 +124,7 @@ module.exports = {
   // ----- Usuarios -----
   crearUsuario({ nombre, email, passHash, plan = 'basico', pagadoHasta = null, ciclo = 'mensual' }) {
     return Number(q('INSERT INTO usuarios (nombre, email, pass_hash, plan, pagado_hasta, ciclo) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(nombre, email.toLowerCase(), passHash, plan, pagadoHasta, ciclo === 'anual' ? 'anual' : 'mensual').lastInsertRowid);
+      .run(nombre, email.toLowerCase(), passHash, plan, pagadoHasta, CICLOS_OK.includes(ciclo) ? ciclo : 'mensual').lastInsertRowid);
   },
   fijarSuspendido: (id, si) => {
     q('UPDATE usuarios SET suspendido = ? WHERE id = ?').run(si ? 1 : 0, id);
@@ -136,7 +140,7 @@ module.exports = {
     q('DELETE FROM usuarios WHERE id = ?').run(id);
     return archivos;
   },
-  fijarCiclo: (id, ciclo) => q('UPDATE usuarios SET ciclo = ? WHERE id = ?').run(ciclo === 'anual' ? 'anual' : 'mensual', id),
+  fijarCiclo: (id, ciclo) => q('UPDATE usuarios SET ciclo = ? WHERE id = ?').run(CICLOS_OK.includes(ciclo) ? ciclo : 'mensual', id),
   // Suscripción: último día pagado (o null = sin vencimiento). Al cambiarla se reinician los avisos.
   fijarPagadoHasta: (id, fecha) => q('UPDATE usuarios SET pagado_hasta = ?, aviso_vence = NULL, aviso_suspension = NULL WHERE id = ?').run(fecha, id),
   marcarAviso: (id, tipo, valor) => q(`UPDATE usuarios SET ${tipo === 'vence' ? 'aviso_vence' : 'aviso_suspension'} = ? WHERE id = ?`).run(valor, id),
@@ -158,10 +162,10 @@ module.exports = {
   },
 
   // ----- Soporte: mensajes de los clientes para el admin -----
-  crearMensajeSoporte: ({ usuarioId, tipo, mensaje }) =>
-    Number(q('INSERT INTO soporte (usuario_id, tipo, mensaje) VALUES (?, ?, ?)').run(usuarioId, tipo, mensaje).lastInsertRowid),
+  crearMensajeSoporte: ({ usuarioId, tipo, mensaje, periodo = null, plan = null }) =>
+    Number(q('INSERT INTO soporte (usuario_id, tipo, mensaje, periodo, plan) VALUES (?, ?, ?, ?, ?)').run(usuarioId, tipo, mensaje, periodo, plan).lastInsertRowid),
   mensajesSoporteDe: (usuarioId) => q('SELECT * FROM soporte WHERE usuario_id = ? ORDER BY id DESC LIMIT 50').all(usuarioId),
-  mensajesSoporte: () => q(`SELECT s.*, u.nombre, u.email FROM soporte s JOIN usuarios u ON u.id = s.usuario_id
+  mensajesSoporte: () => q(`SELECT s.*, u.nombre, u.email, u.plan AS plan_actual, u.ciclo AS ciclo_actual FROM soporte s JOIN usuarios u ON u.id = s.usuario_id
     ORDER BY (s.estado = 'nuevo') DESC, s.id DESC LIMIT 300`).all(),
   contarSoporteNuevos: () => q("SELECT COUNT(*) AS n FROM soporte WHERE estado = 'nuevo'").get().n,
   marcarSoporte: (id, estado) => q('UPDATE soporte SET estado = ? WHERE id = ?').run(estado === 'respondido' ? 'respondido' : 'nuevo', id),

@@ -34,21 +34,32 @@ router.get('/soporte', (req, res) => res.send(views.soporte(req, db.mensajesSopo
 
 router.post('/soporte', limite('soporte', 10, 60 * 60e3), verificarCsrf, async (req, res) => {
   const tipo = TIPOS_SOPORTE[req.body.tipo] ? req.body.tipo : 'otro';
-  const mensaje = String(req.body.mensaje || '').trim().slice(0, 3000);
-  if (mensaje.length < 5) {
-    return res.status(400).send(views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, tipo, mensaje, errores: ['Escribe tu mensaje (al menos unas palabras).'] }));
+  let mensaje = String(req.body.mensaje || '').trim().slice(0, 3000);
+  // Pagos: el cliente elige cuánto tiempo y qué plan quiere, así se le contesta en un solo correo
+  const periodo = tipo === 'pago' && suscripcion.PERIODOS[req.body.periodo] ? req.body.periodo : null;
+  const plan = tipo === 'pago' && config.planes[req.body.plan] ? req.body.plan : null;
+  const vista = (extra) => views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, ...extra });
+  if (tipo === 'pago' && (!periodo || !plan)) {
+    return res.status(400).send(vista({ tipo, mensaje, periodo, plan, errores: ['Elige cuánto tiempo quieres pagar y qué plan te interesa.'] }));
   }
-  db.crearMensajeSoporte({ usuarioId: req.usuario.id, tipo, mensaje });
+  if (!periodo && mensaje.length < 5) {
+    return res.status(400).send(vista({ tipo, mensaje, errores: ['Escribe tu mensaje (al menos unas palabras).'] }));
+  }
+  db.crearMensajeSoporte({ usuarioId: req.usuario.id, tipo, mensaje, periodo, plan });
   // Además del panel, nos avisa por correo (si falla, el mensaje ya quedó guardado)
   const para = config.soporte.email || config.superadminEmail;
   if (para) {
+    const pide = periodo ? `Quiere pagar: ${suscripcion.PERIODOS[periodo].corto} · Plan ${config.planes[plan].nombre}\n` +
+      `Hoy tiene: Plan ${config.planes[req.usuario.plan]?.nombre || req.usuario.plan} · cobro ${suscripcion.PERIODOS[suscripcion.periodo(req.usuario.ciclo)].nombre.toLowerCase()}\n\n` : '';
     mailer.enviar({
       to: para, replyTo: req.usuario.email,
-      subject: `[Soporte] ${TIPOS_SOPORTE[tipo]} · ${req.usuario.nombre}`,
-      text: `${req.usuario.nombre} (${req.usuario.email}) escribió a soporte.\nTema: ${TIPOS_SOPORTE[tipo]}\n\n${mensaje}\n\nResponde a este correo para contestarle, o míralo en ${config.baseUrl}/admin/soporte`,
+      subject: `[Soporte] ${TIPOS_SOPORTE[tipo]}${periodo ? ` (${suscripcion.PERIODOS[periodo].corto}, ${config.planes[plan].nombre})` : ''} · ${req.usuario.nombre}`,
+      text: `${req.usuario.nombre} (${req.usuario.email}) escribió a soporte.\nTema: ${TIPOS_SOPORTE[tipo]}\n${pide}${mensaje || '(sin mensaje)'}\n\nResponde a este correo para contestarle, o míralo en ${config.baseUrl}/admin/soporte`,
     }).catch((err) => console.error('No se pudo avisar del mensaje de soporte:', err.message));
   }
-  res.send(views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, ok: 'Listo, recibimos tu mensaje. Te contestamos a tu correo lo antes posible.' }));
+  res.send(vista({ ok: periodo
+    ? `Listo, recibimos tu solicitud: ${suscripcion.PERIODOS[periodo].corto} del plan ${config.planes[plan].nombre}. Te mandamos por correo cómo pagar.`
+    : 'Listo, recibimos tu mensaje. Te contestamos a tu correo lo antes posible.' }));
 });
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
