@@ -43,7 +43,7 @@
     const b = document.querySelector('[data-tema-boton]');
     if (!b) return;
     const oscuro = temaActual() === 'oscuro';
-    b.textContent = oscuro ? '☀' : '☾';
+    b.dataset.modo = oscuro ? 'oscuro' : 'claro'; // el CSS muestra el sol en oscuro y la luna en claro
     b.setAttribute('aria-label', oscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
     b.title = oscuro ? 'Modo claro' : 'Modo oscuro';
   }

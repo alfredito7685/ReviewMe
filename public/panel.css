@@ -2,7 +2,7 @@
 [hidden] { display: none !important; }
 :root {
   color-scheme: light;
-  --indigo: #4338ca; --azul: #2563eb; --enlace: #2563eb; --tinta: #0f172a; --suave: #64748b; --linea: #e2e8f0; --fondo: #f6f7fb; --rojo: #dc2626; --verde: #16a34a;
+  --indigo: #4338ca; --menu-activo: #4338ca; --azul: #2563eb; --enlace: #2563eb; --tinta: #0f172a; --suave: #64748b; --linea: #e2e8f0; --fondo: #f6f7fb; --rojo: #dc2626; --verde: #16a34a;
   --superficie: #fff; --borde-campo: #cbd5e1; --foco: #c7d2fe; --hover: #a5b4fc; --pista: #eef2f7;
   --azul-suave: #eff6ff; --indigo-suave: #eef2ff; --naranja: #f97316; --naranja-fondo: #fff7ed; --naranja-texto: #9a3412;
   --error-fondo: #fef2f2; --error-borde: #fecaca; --error-texto: #991b1b;
@@ -13,7 +13,7 @@
 /* Modo oscuro: elegido con el botón (data-tema="oscuro") o, si no eligió nada, el del sistema */
 :root[data-tema="oscuro"] {
   color-scheme: dark;
-  --indigo: #6366f1; --azul: #2563eb; --enlace: #7aa7ff; --tinta: #e5e7eb; --suave: #94a3b8; --linea: #263041; --fondo: #0b1120; --rojo: #f87171; --verde: #4ade80;
+  --indigo: #6366f1; --menu-activo: #a5b4fc; --azul: #2563eb; --enlace: #7aa7ff; --tinta: #e5e7eb; --suave: #94a3b8; --linea: #263041; --fondo: #0b1120; --rojo: #f87171; --verde: #4ade80;
   --superficie: #131b2c; --borde-campo: #374357; --foco: #3730a3; --hover: #6366f1; --pista: #263041;
   --azul-suave: #172554; --indigo-suave: #1e1b4b; --naranja: #fb923c; --naranja-fondo: #2b1a0e; --naranja-texto: #fdba74;
   --error-fondo: #2a1215; --error-borde: #7f1d1d; --error-texto: #fca5a5;
@@ -24,7 +24,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
   color-scheme: dark;
-  --indigo: #6366f1; --azul: #2563eb; --enlace: #7aa7ff; --tinta: #e5e7eb; --suave: #94a3b8; --linea: #263041; --fondo: #0b1120; --rojo: #f87171; --verde: #4ade80;
+  --indigo: #6366f1; --menu-activo: #a5b4fc; --azul: #2563eb; --enlace: #7aa7ff; --tinta: #e5e7eb; --suave: #94a3b8; --linea: #263041; --fondo: #0b1120; --rojo: #f87171; --verde: #4ade80;
   --superficie: #131b2c; --borde-campo: #374357; --foco: #3730a3; --hover: #6366f1; --pista: #263041;
   --azul-suave: #172554; --indigo-suave: #1e1b4b; --naranja: #fb923c; --naranja-fondo: #2b1a0e; --naranja-texto: #fdba74;
   --error-fondo: #2a1215; --error-borde: #7f1d1d; --error-texto: #fca5a5;
@@ -33,10 +33,13 @@
   --sombra: rgba(0, 0, 0, 0.5);
   }
 }
-.boton-tema { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 10px;
-  background: var(--superficie); color: var(--tinta); border: 1px solid var(--linea); cursor: pointer; font-size: 17px; line-height: 1; }
-.boton-tema:hover { border-color: var(--hover); }
-.barra-derecha { display: flex; align-items: center; gap: 12px; }
+.boton-tema { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 12px;
+  background: var(--superficie); color: var(--suave); border: 1px solid var(--linea); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.boton-tema:hover { color: var(--tinta); border-color: var(--hover); }
+.boton-tema .ico-sol, .boton-tema[data-modo="oscuro"] .ico-luna { display: none; }
+.boton-tema[data-modo="oscuro"] .ico-sol { display: inline; }
+.boton-tema .ico-sol svg, .boton-tema .ico-luna svg { display: block; }
+.barra-derecha { display: flex; align-items: center; gap: 10px; }
 /* El QR siempre en fondo blanco para que se pueda escanear */
 .qr img { background: #fff; padding: 6px; }
 * { box-sizing: border-box; min-width: 0; }
@@ -45,14 +48,43 @@ h1, h2, .marca { font-family: "Space Grotesk", Inter, sans-serif; letter-spacing
 h1 { font-size: clamp(24px, 3vw, 30px); line-height: 1.15; margin: 2px 0 6px; }
 h2 { font-size: 18px; margin: 0 0 12px; }
 a { color: var(--enlace); }
-.barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; padding: 12px max(4vw, 16px); background: var(--superficie); border-bottom: 1px solid var(--linea); }
-.marca { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 19px; color: var(--tinta); text-decoration: none; }
+.barra { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px;
+  padding: 10px max(4vw, 16px); background: color-mix(in srgb, var(--superficie) 88%, transparent); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--linea); }
+.marca { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; color: var(--tinta); text-decoration: none; }
+.isotipo { width: 34px !important; height: 34px !important; border-radius: 10px !important; box-shadow: 0 4px 12px -4px rgba(67, 56, 202, .55); }
+.marca-texto { display: flex; flex-direction: column; line-height: 1.05; }
+.marca-texto small { font-family: Inter, sans-serif; font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--suave); margin-top: 2px; }
 .isotipo { width: 30px; height: 30px; border-radius: 8px; background: #4338ca; color: #fff; display: inline-grid; place-items: center; font-size: 15px; flex-shrink: 0; }
 .isotipo.grande { width: 64px; height: 64px; border-radius: 16px; font-size: 28px; }
 .portada .por { margin: -6px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--suave); }
-.barra nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 14px; }
-.barra nav a { color: var(--tinta); text-decoration: none; font-weight: 500; }
-.barra nav form { margin: 0; }
+/* Menú: píldoras con ícono; la sección actual queda resaltada */
+.menu { display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--linea); border-radius: 14px; background: var(--fondo); }
+.menu-item { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 500;
+  color: var(--suave); text-decoration: none; transition: color .15s, background .15s; white-space: nowrap; line-height: 1; }
+.menu-item:hover { color: var(--tinta); background: var(--superficie); }
+.menu-item.activo { color: var(--menu-activo); background: var(--superficie); font-weight: 600; box-shadow: 0 1px 2px var(--sombra), 0 0 0 1px var(--linea); }
+.menu-item .ico { flex-shrink: 0; }
+.avatar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #4338ca);
+  color: #fff; font: 700 12px/1 "Space Grotesk", Inter, sans-serif; flex-shrink: 0; }
+.menu-cta { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 10px; background: var(--azul); color: #fff;
+  font-size: 14px; font-weight: 600; text-decoration: none; margin-left: 2px; }
+.menu-cta:hover { filter: brightness(1.08); }
+.salir { margin: 0; }
+.boton-salir { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid transparent;
+  background: none; color: var(--suave); font: 500 14px/1 Inter, sans-serif; line-height: 1; cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
+.boton-salir:hover { color: var(--rojo); border-color: color-mix(in srgb, var(--rojo) 30%, transparent); background: color-mix(in srgb, var(--rojo) 8%, transparent); }
+:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+/* En celular: solo íconos (el texto queda para lectores de pantalla) */
+@media (max-width: 640px) {
+  .menu-item .etq, .boton-salir .etq { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .menu-item, .boton-salir { padding: 0 8px; }
+  .menu-item { height: 34px; }
+  .barra { padding: 10px 14px; }
+  .barra-derecha { gap: 6px; }
+  .marca { font-size: 17px; gap: 8px; }
+  .isotipo { width: 32px !important; height: 32px !important; }
+  .marca-texto small { display: none; }
+}
 .link { background: none; border: 0; padding: 0; font: inherit; color: var(--suave); cursor: pointer; }
 .contenido { max-width: 1120px; margin: 0 auto; padding: clamp(20px, 3vw, 36px) max(4vw, 16px) 60px; }
 .angosto { max-width: 440px; margin: 0 auto; }

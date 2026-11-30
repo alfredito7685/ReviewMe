@@ -10,19 +10,41 @@ const csrf = (req) => `<input type="hidden" name="_csrf" value="${esc(req.csrf)}
 // Aplica el tema guardado (claro/oscuro) antes de pintar, para que no parpadee en blanco
 const TEMA_INICIAL = `<script>try{var t=localStorage.getItem('rm_tema');if(t==='oscuro'||t==='claro')document.documentElement.dataset.tema=t}catch(e){}</script>`;
 
+// Íconos de trazo (24×24, toman el color del texto)
+const ICONOS = {
+  negocios: '<path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/>',
+  cuentas: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4.8a3.2 3.2 0 0 1 0 6.4"/><path d="M18.5 14.4A6 6 0 0 1 21 20"/>',
+  salir: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m10 17-5-5 5-5"/><path d="M5 12h11"/>',
+  entrar: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m11 7 5 5-5 5"/><path d="M16 12H4"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  luna: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/>',
+};
+const icono = (n) => `<svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
+
 function layout(req, titulo, cuerpo, scripts = []) {
   const u = req?.usuario;
+  const ruta = String(req?.originalUrl || req?.path || '').split('?')[0];
+  const seccion = ruta.startsWith('/admin') ? 'cuentas' : ruta.startsWith('/panel/cuenta') ? 'cuenta'
+    : ruta.startsWith('/panel') ? 'negocios' : ruta.startsWith('/entrar') ? 'entrar' : ruta.startsWith('/registro') ? 'registro' : '';
+  const item = (clave, href, contenido, clase = 'menu-item') =>
+    `<a class="${clase}${seccion === clave ? ' activo' : ''}" href="${href}"${seccion === clave ? ' aria-current="page"' : ''}>${contenido}</a>`;
+  const inicial = esc(String(u?.nombre || u?.email || '?').trim().charAt(0).toUpperCase());
+  const menu = u ? `
+  <nav class="menu" aria-label="Menú principal">
+    ${item('negocios', '/panel', `${icono('negocios')}<span class="etq">Mis negocios</span>`)}
+    ${u.superadmin ? item('cuentas', '/admin', `${icono('cuentas')}<span class="etq">Cuentas</span>`) : ''}
+    ${item('cuenta', '/panel/cuenta', `<span class="avatar" aria-hidden="true">${inicial}</span><span class="etq">Mi cuenta</span>`)}
+  </nav>
+  <form class="salir" method="post" action="/salir">${csrf(req)}<button class="boton-salir" title="Cerrar sesión">${icono('salir')}<span class="etq">Salir</span></button></form>` : `
+  <nav class="menu" aria-label="Menú principal">
+    ${item('entrar', '/entrar', `${icono('entrar')}<span class="etq">Entrar</span>`)}
+    ${config.registroAbierto ? `<a class="menu-cta" href="/registro">Crear cuenta</a>` : ''}
+  </nav>`;
   return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
 <header class="barra">
-  <a class="marca" href="${u ? '/panel' : '/'}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span>ReviewMe</a>
-  <div class="barra-derecha">
-  ${u ? `<nav>
-    <a href="/panel">Mis negocios</a>
-    ${u.superadmin ? '<a href="/admin">Cuentas</a>' : ''}
-    <a href="/panel/cuenta">Mi cuenta</a>
-    <form method="post" action="/salir">${csrf(req)}<button class="link">Salir</button></form>
-  </nav>` : ''}
-    <button type="button" class="boton-tema" data-tema-boton aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro">◐</button>
+  <a class="marca" href="${u ? '/panel' : '/'}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span><span class="marca-texto">ReviewMe<small>by StarTap</small></span></a>
+  <div class="barra-derecha">${menu}
+    <button type="button" class="boton-tema" data-tema-boton aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro"><span class="ico-luna">${icono('luna')}</span><span class="ico-sol">${icono('sol')}</span></button>
   </div>
 </header>
 <main class="contenido">${avisoSuscripcion(req)}${cuerpo}</main>` });
