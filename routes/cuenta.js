@@ -86,7 +86,9 @@ function vistaCliente(req, u, opciones = {}) {
   const conUso = db.listarUsuarios().find((x) => x.id === u.id) || fresco;
   const reinicio = fechasDesdeHoy();
   return views.adminCliente(req, { ...conUso, suscripcion: suscripcion.estado(fresco) }, db.negociosDeUsuario(u.id),
-    { ...opciones, codigo: suscripcion.codigoReinicio(fresco), reinicio });
+    { ...opciones, codigo: suscripcion.codigoReinicio(fresco), reinicio,
+      codigos: { pago: suscripcion.codigoConfirmar(fresco, 'pago'), vence: suscripcion.codigoConfirmar(fresco, 'vence') },
+      siPaga: suscripcion.siPaga(fresco) });
 }
 // Cliente válido para administrar (nunca la cuenta del admin)
 function clienteDe(req) {
@@ -123,6 +125,9 @@ router.get('/admin/clientes/:id', ...soloAdmin, (req, res) => {
 router.post('/admin/usuarios/:id/pago', ...soloAdmin, verificarCsrf, (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
+  if (String(req.body.confirmar || '').trim() !== suscripcion.codigoConfirmar(u, 'pago')) {
+    return res.status(400).send(vistaCliente(req, u, { errores: ['El código no coincide. No se registró ningún pago: revisa el código de 4 cifras y vuelve a intentarlo.'] }));
+  }
   const p = suscripcion.PERIODOS[req.body.periodo];
   const meses = p ? p.meses : suscripcion.mesesDelCiclo(u);
   const nueva = suscripcion.registrarPago(u, meses);
@@ -134,6 +139,9 @@ router.post('/admin/usuarios/:id/pago', ...soloAdmin, verificarCsrf, (req, res) 
 router.post('/admin/usuarios/:id/vence', ...soloAdmin, verificarCsrf, (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');
+  if (String(req.body.confirmar || '').trim() !== suscripcion.codigoConfirmar(u, 'vence')) {
+    return res.status(400).send(vistaCliente(req, u, { errores: ['El código no coincide. No se cambió la fecha: revisa el código de 4 cifras y vuelve a intentarlo.'] }));
+  }
   const f = String(req.body.pagado_hasta || '').trim();
   if (f && !suscripcion.FECHA_RE.test(f)) return res.status(400).send(vistaCliente(req, u, { errores: ['La fecha no es válida.'] }));
   db.fijarPagadoHasta(u.id, f || null);

@@ -48,6 +48,7 @@ before(async () => {
 after(() => { server.close(); db.cerrar(); });
 
 const fijar = (dias) => db.fijarPagadoHasta(cliente, s.sumarDias(hoy, dias));
+const cod = (id, accion) => s.codigoConfirmar(db.usuarioPorId(id), accion);
 const csrfDe = async (c, ruta) => (await (await c(ruta)).text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
 
 test('sumar meses no se brinca al mes siguiente', () => {
@@ -109,8 +110,17 @@ test('el superadmin ve el estado y con "+1 mes" la cuenta se reactiva al instant
   fijar(-10);
   const lista = await (await admin('/admin')).text();
   assert.match(lista, /Suspendida/);
-  const csrf = await csrfDe(admin, '/admin');
-  const r = await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: csrf });
+  let csrf = await csrfDe(admin, `/admin/clientes/${cliente}`);
+  const ficha = await (await admin(`/admin/clientes/${cliente}`)).text();
+  assert.match(ficha, new RegExp(`Para registrarlo, escribe este código: <span class="codigo">${cod(cliente, 'pago')}<`));
+  assert.doesNotMatch(ficha, /registrar esta vez/);
+  // Sin el código correcto no se registra nada
+  const antes = db.usuarioPorId(cliente).pagado_hasta;
+  let r = await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: csrf, confirmar: '0000' });
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, antes);
+  csrf = await csrfDe(admin, '/admin');
+  r = await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: csrf, confirmar: cod(cliente, 'pago') });
   assert.strictEqual(r.status, 200);
   const esperado = s.sumarMeses(hoy, 1); // estaba suspendida: cuenta desde hoy
   assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, esperado);
@@ -121,16 +131,20 @@ test('el superadmin ve el estado y con "+1 mes" la cuenta se reactiva al instant
 test('si paga estando al corriente, el mes se suma desde su vencimiento (no pierde días)', async () => {
   fijar(10);
   const csrf = await csrfDe(admin, '/admin');
-  await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: csrf });
+  await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: csrf, confirmar: cod(cliente, 'pago') });
   assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarMeses(s.sumarDias(hoy, 10), 1));
 });
 
-test('fijar fecha a mano o dejarla sin vencimiento', async () => {
+test('fijar fecha a mano o dejarla sin vencimiento (con código)', async () => {
   let csrf = await csrfDe(admin, '/admin');
-  await admin.form(`/admin/usuarios/${cliente}/vence`, { _csrf: csrf, pagado_hasta: '2030-05-01' });
+  const r = await admin.form(`/admin/usuarios/${cliente}/vence`, { _csrf: csrf, confirmar: '0000', pagado_hasta: '2031-01-01' });
+  assert.strictEqual(r.status, 400);
+  assert.notStrictEqual(db.usuarioPorId(cliente).pagado_hasta, '2031-01-01');
+  csrf = await csrfDe(admin, '/admin');
+  await admin.form(`/admin/usuarios/${cliente}/vence`, { _csrf: csrf, confirmar: cod(cliente, 'vence'), pagado_hasta: '2030-05-01' });
   assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, '2030-05-01');
   csrf = await csrfDe(admin, '/admin');
-  await admin.form(`/admin/usuarios/${cliente}/vence`, { _csrf: csrf, pagado_hasta: '' });
+  await admin.form(`/admin/usuarios/${cliente}/vence`, { _csrf: csrf, confirmar: cod(cliente, 'vence'), pagado_hasta: '' });
   assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, null);
 });
 
@@ -183,11 +197,11 @@ test('cuenta nueva con plan anual: vence en 1 año y cada pago suma 1 año', asy
   assert.strictEqual(ana.pagado_hasta, s.sumarMeses(hoy, 12));
   // Pago (según su ciclo): +1 año desde su vencimiento
   let c = await csrfDe(admin, `/admin/clientes/${ana.id}`);
-  await admin.form(`/admin/usuarios/${ana.id}/pago`, { _csrf: c });
+  await admin.form(`/admin/usuarios/${ana.id}/pago`, { _csrf: c, confirmar: cod(ana.id, 'pago') });
   assert.strictEqual(db.usuarioPorId(ana.id).pagado_hasta, s.sumarMeses(s.sumarMeses(hoy, 12), 12));
   // Pago suelto de 1 mes aunque sea anual
   c = await csrfDe(admin, `/admin/clientes/${ana.id}`);
-  await admin.form(`/admin/usuarios/${ana.id}/pago`, { _csrf: c, periodo: 'mensual' });
+  await admin.form(`/admin/usuarios/${ana.id}/pago`, { _csrf: c, confirmar: cod(ana.id, 'pago'), periodo: 'mensual' });
   assert.strictEqual(db.usuarioPorId(ana.id).pagado_hasta, s.sumarMeses(s.sumarMeses(s.sumarMeses(hoy, 12), 12), 1));
   // En anual se avisa con 15 días
   assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'anual', pagado_hasta: s.sumarDias(hoy, 12) }).estado, 'por_vencer');
@@ -237,7 +251,9 @@ test('eliminar pide escribir el correo; con el correo correcto borra todo', asyn
 test('reiniciar suscripción: solo con el código de 4 cifras, y empieza desde hoy', async () => {
   fijar(400); // tenía de más por pruebas
   const html = await (await admin(`/admin/clientes/${cliente}`)).text();
-  const codigo = html.match(/class="codigo">(\d{4})</)[1];
+  const codigos = [...html.matchAll(/class="codigo">(\d{4})</g)].map((m) => m[1]);
+  assert.strictEqual(codigos.length, 3); // pago, fecha a mano y reiniciar: cada uno con su código
+  const codigo = codigos[2];
   assert.strictEqual(codigo, s.codigoReinicio(db.usuarioPorId(cliente)));
   let c = await csrfDe(admin, `/admin/clientes/${cliente}`);
   let r = await admin.form(`/admin/usuarios/${cliente}/reiniciar`, { _csrf: c, periodo: 'mensual', confirmar: codigo === '1234' ? '4321' : '1234' });
@@ -304,7 +320,7 @@ test('pago trimestral: cada pago suma 3 meses y se avisa 7 días antes', async (
   const html = await (await admin(`/admin/clientes/${cliente}`)).text();
   assert.match(html, /Registrar pago \(\+3 meses\)/);
   c = await csrfDe(admin, `/admin/clientes/${cliente}`);
-  await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: c });
+  await admin.form(`/admin/usuarios/${cliente}/pago`, { _csrf: c, confirmar: cod(cliente, 'pago') });
   assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarMeses(s.sumarDias(hoy, 10), 3));
   assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'trimestral', pagado_hasta: s.sumarDias(hoy, 6) }).estado, 'por_vencer');
   assert.strictEqual(s.estado({ email: 'x@y.com', ciclo: 'mensual', pagado_hasta: s.sumarDias(hoy, 6) }).estado, 'activa');

@@ -479,10 +479,9 @@ ${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
 }
 
 // ---------- Admin: ficha de un cliente ----------
-function adminCliente(req, u, negocios, { errores: e = [], ok, codigo = '', reinicio = {} } = {}) {
+function adminCliente(req, u, negocios, { errores: e = [], ok, codigo = '', reinicio = {}, codigos = {}, siPaga = '' } = {}) {
   const est = u.suscripcion;
   const ciclo = PERIODOS[u.ciclo] ? u.ciclo : 'mensual';
-  const otros = Object.keys(PERIODOS).filter((k) => k !== ciclo);
   const resumenVence = est.manual ? 'La suspendiste a mano. Su link y su QR muestran "no disponible" hasta que la reactives.'
     : est.estado === 'sin_vencimiento' ? 'Esta cuenta no vence.'
     : est.estado === 'suspendida' ? `Venció el ${esc(fechaCorta(est.vence))}. Su link y su QR muestran "no disponible".`
@@ -501,15 +500,27 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
     <h2>Suscripción</h2>
     <p class="vence-grande">${resumenVence}</p>
     <p class="nota">Plan <b>${nombrePlan(u.plan)}</b> · Pago <b>${CICLOS[ciclo].toLowerCase()}</b></p>
-    <form method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}
+    <form class="registrar-pago" method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}
+      <p class="nota">Al registrar el pago suma <b>${PERIODOS[ciclo].corto}</b> y queda pagado hasta el <b>${esc(fechaCorta(siPaga))}</b>.</p>
+      <label>Para registrarlo, escribe este código: <span class="codigo">${esc(codigos.pago)}</span>
+        <input name="confirmar" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
       <button class="primario ancho">Registrar pago (+${PERIODOS[ciclo].corto})</button></form>
-    <div class="pago-otro"><span class="nota">o registrar esta vez:</span>${otros.map((k) => `
-      <form method="post" action="/admin/usuarios/${u.id}/pago">${csrf(req)}<input type="hidden" name="periodo" value="${k}"><button class="link">+${PERIODOS[k].corto}</button></form>`).join('<span class="nota">·</span>')}</div>
     <details class="mas">
-      <summary>Fijar la fecha a mano</summary>
-      <form class="en-linea" method="post" action="/admin/usuarios/${u.id}/vence">${csrf(req)}
-        <input type="date" name="pagado_hasta" value="${esc(u.pagado_hasta || '')}" aria-label="Pagado hasta"><button class="secundario">Guardar fecha</button></form>
-      <small class="nota">Déjala vacía para que la cuenta no venza.</small>
+      <summary>Cambiar la fecha de vencimiento a mano</summary>
+      <div class="explica">
+        <p><b>¿Para qué sirve?</b> Para poner tú la fecha exacta en que vence la cuenta, <b>sin sumar meses</b>.</p>
+        <ul>
+          <li>Le regalaste unos días o una semana.</li>
+          <li>Pagó por un tiempo distinto a 1 mes, 3 meses o 1 año.</li>
+          <li>Quieres que venza el mismo día que su fecha de pago.</li>
+        </ul>
+        <p>Si la dejas <b>vacía</b>, la cuenta <b>nunca vence</b> (para cuentas de prueba o de cortesía).</p>
+      </div>
+      <form method="post" action="/admin/usuarios/${u.id}/vence">${csrf(req)}
+        <label>Nueva fecha de vencimiento<input type="date" name="pagado_hasta" value="${esc(u.pagado_hasta || '')}"></label>
+        <label>Para confirmar, escribe este código: <span class="codigo">${esc(codigos.vence)}</span>
+          <input name="confirmar" inputmode="numeric" autocomplete="off" maxlength="4" required></label>
+        <button class="secundario">Guardar fecha</button></form>
     </details>
     <details class="mas reiniciar">
       <summary>Reiniciar suscripción desde hoy…</summary>
