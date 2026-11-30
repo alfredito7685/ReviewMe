@@ -298,3 +298,35 @@ h2.sep { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--linea)
   .negocio-admin { grid-template-columns: 44px 1fr; }
   .negocio-admin .dato { grid-column: span 1; }
 }
+
+/* ---------- Soporte ---------- */
+.burbuja { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font: 700 11px/1 Inter, sans-serif; margin-left: -2px; }
+.contacto-soporte { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 14px 0 6px; }
+.contacto-soporte a { gap: 8px; }
+.otros-medios h2 { margin-bottom: 4px; }
+.otros-medios .contacto-soporte { justify-content: flex-start; }
+.primario .ico, .secundario .ico { flex-shrink: 0; }
+.primario:has(.ico), .secundario:has(.ico) { gap: 8px; }
+.primario.ancho { gap: 8px; }
+.temas { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.temas legend { font-size: 13px; font-weight: 600; margin-bottom: 8px; padding: 0; width: 100%; }
+.tema { margin: 0; cursor: pointer; }
+.tema input { position: absolute; opacity: 0; pointer-events: none; }
+.tema span { display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--borde-campo); font-weight: 500; font-size: 14px; color: var(--suave); background: var(--superficie); }
+.tema:hover span { border-color: var(--hover); color: var(--tinta); }
+.tema input:checked + span { background: var(--azul-suave); border-color: var(--azul); color: var(--tinta); font-weight: 600; box-shadow: 0 0 0 1px var(--azul); }
+.tema input:focus-visible + span { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.hilos { display: grid; gap: 12px; }
+.hilo p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hilos:not(.admin) .hilo { padding: 12px 14px; border: 1px solid var(--linea); border-radius: 12px; }
+.hilo-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hilo-cabeza small { color: var(--suave); }
+.hilos.admin .hilo-cabeza > span:nth-child(2) { flex: 1; min-width: 200px; }
+.hilos.admin .hilo-cabeza a { color: var(--tinta); text-decoration: none; }
+.hilos.admin .hilo-cabeza small { display: block; }
+.hilos.admin .hilo { margin: 0; }
+.hilo.nuevo { border-left: 4px solid var(--indigo); }
+.hilo-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.hilo-acciones form { margin: 0; }
+.aviso-pago a { color: inherit; font-weight: 600; }
+@media (max-width: 400px) { .marca-texto { display: none; } }

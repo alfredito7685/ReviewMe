@@ -148,6 +148,13 @@ router.post('/admin/usuarios/:id/reiniciar', ...soloAdmin, verificarCsrf, (req, 
   res.send(vistaCliente(req, u, { ok: `Suscripción reiniciada: ${u.nombre} queda pagado de hoy al ${views.fechaCorta(nueva)} (${meses === 12 ? '1 año' : '1 mes'}).` }));
 });
 
+// Mensajes de soporte de los clientes
+router.get('/admin/soporte', ...soloAdmin, (req, res) => res.send(views.adminSoporte(req, db.mensajesSoporte())));
+router.post('/admin/soporte/:id', ...soloAdmin, verificarCsrf, (req, res) => {
+  db.marcarSoporte(Number(req.params.id), req.body.estado);
+  res.send(views.adminSoporte(req, db.mensajesSoporte(), { ok: req.body.estado === 'respondido' ? 'Marcado como respondido.' : 'Marcado como nuevo.' }));
+});
+
 // Suspender o reactivar a mano (no borra nada)
 router.post('/admin/usuarios/:id/suspender', ...soloAdmin, verificarCsrf, (req, res) => {
   const u = clienteDe(req);

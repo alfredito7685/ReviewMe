@@ -71,6 +71,14 @@ db.exec(`
     bloqueado_hasta INTEGER NOT NULL DEFAULT 0,
     actualizado INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS soporte (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL,
+    mensaje TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'nuevo' CHECK (estado IN ('nuevo','respondido')),
+    creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+  );
   CREATE INDEX IF NOT EXISTS idx_calif_negocio ON calificaciones(negocio_id);
   CREATE INDEX IF NOT EXISTS idx_quejas_negocio ON quejas(negocio_id, id);
 `);
@@ -148,6 +156,15 @@ module.exports = {
     q('UPDATE usuarios SET pass_hash = ? WHERE id = ?').run(passHash, id);
     q('DELETE FROM sesiones WHERE usuario_id = ?').run(id);
   },
+
+  // ----- Soporte: mensajes de los clientes para el admin -----
+  crearMensajeSoporte: ({ usuarioId, tipo, mensaje }) =>
+    Number(q('INSERT INTO soporte (usuario_id, tipo, mensaje) VALUES (?, ?, ?)').run(usuarioId, tipo, mensaje).lastInsertRowid),
+  mensajesSoporteDe: (usuarioId) => q('SELECT * FROM soporte WHERE usuario_id = ? ORDER BY id DESC LIMIT 50').all(usuarioId),
+  mensajesSoporte: () => q(`SELECT s.*, u.nombre, u.email FROM soporte s JOIN usuarios u ON u.id = s.usuario_id
+    ORDER BY (s.estado = 'nuevo') DESC, s.id DESC LIMIT 300`).all(),
+  contarSoporteNuevos: () => q("SELECT COUNT(*) AS n FROM soporte WHERE estado = 'nuevo'").get().n,
+  marcarSoporte: (id, estado) => q('UPDATE soporte SET estado = ? WHERE id = ?').run(estado === 'respondido' ? 'respondido' : 'nuevo', id),
 
   // ----- Sesiones (en la cookie va el token; aquí solo su hash) -----
   crearSesion(usuarioId) {

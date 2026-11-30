@@ -15,6 +15,9 @@ const ICONOS = {
   negocios: '<path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/>',
   cuentas: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4.8a3.2 3.2 0 0 1 0 6.4"/><path d="M18.5 14.4A6 6 0 0 1 21 20"/>',
   salir: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m10 17-5-5 5-5"/><path d="M5 12h11"/>',
+  soporte: '<path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.2-4.6A8.5 8.5 0 1 1 21 12Z"/><path d="M9.7 9.6a2.4 2.4 0 1 1 3.2 2.3c-.6.2-.9.7-.9 1.2v.4"/><path d="M12 16.4h.01"/>',
+  correo: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>',
+  whatsapp: '<path d="M20.5 11.6a8.6 8.6 0 0 1-12.7 7.5L3.5 20.5l1.4-4.2a8.6 8.6 0 1 1 15.6-4.7Z"/><path d="M9 8.6c.2-.4.6-.4.9-.3l.7 1.6c.1.3 0 .5-.2.7l-.4.5c.6 1.2 1.6 2.1 2.8 2.7l.5-.5c.2-.2.5-.2.7-.1l1.5.8c.2.1.3.4.1.7-.4.8-1.2 1.2-2 1-2.5-.6-4.6-2.7-5.1-5.2-.1-.7.1-1.3.5-1.9Z"/>',
   nueva: '<circle cx="10" cy="8" r="3.4"/><path d="M3.5 20a6.5 6.5 0 0 1 11-4.7"/><path d="M18 14v6M15 17h6"/>',
   entrar: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m11 7 5 5-5 5"/><path d="M16 12H4"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
@@ -22,10 +25,20 @@ const ICONOS = {
 };
 const icono = (n) => `<svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
 
+// Mensajes de soporte sin responder (para el globito del menú del admin)
+const soporteNuevos = () => { try { return require('../db').contarSoporteNuevos(); } catch { return 0; } };
+// Link de WhatsApp a partir del número (10 dígitos de México → +52)
+const linkWhatsApp = (n) => { const d = String(n || '').replace(/\D/g, ''); return d ? `https://wa.me/${d.length === 10 ? '52' + d : d}` : ''; };
+const botonesContacto = (extra = '') => `<div class="contacto-soporte">
+  <a class="primario" href="/panel/soporte${extra}">${icono('soporte')} Escribir a soporte</a>
+  ${config.soporte.whatsapp ? `<a class="secundario" href="${esc(linkWhatsApp(config.soporte.whatsapp))}" target="_blank" rel="noopener">${icono('whatsapp')} WhatsApp</a>` : ''}
+  ${config.soporte.email ? `<a class="secundario" href="mailto:${esc(config.soporte.email)}">${icono('correo')} ${esc(config.soporte.email)}</a>` : ''}
+</div>`;
+
 function layout(req, titulo, cuerpo, scripts = []) {
   const u = req?.usuario;
   const ruta = String(req?.originalUrl || req?.path || '').split('?')[0];
-  const seccion = ruta.startsWith('/admin/nueva') || ruta.startsWith('/admin/usuarios') && req?.method === 'POST' && !/\/admin\/usuarios\/\d/.test(ruta) ? 'nueva' : ruta.startsWith('/admin') ? 'cuentas' : ruta.startsWith('/panel/cuenta') ? 'cuenta'
+  const seccion = ruta.includes('/soporte') ? 'soporte' : ruta.startsWith('/admin/nueva') || ruta.startsWith('/admin/usuarios') && req?.method === 'POST' && !/\/admin\/usuarios\/\d/.test(ruta) ? 'nueva' : ruta.startsWith('/admin') ? 'cuentas' : ruta.startsWith('/panel/cuenta') ? 'cuenta'
     : ruta.startsWith('/panel') ? 'negocios' : ruta.startsWith('/entrar') ? 'entrar' : ruta.startsWith('/registro') ? 'registro' : '';
   const item = (clave, href, contenido, clase = 'menu-item') =>
     `<a class="${clase}${seccion === clave ? ' activo' : ''}" href="${href}"${seccion === clave ? ' aria-current="page"' : ''}>${contenido}</a>`;
@@ -35,6 +48,8 @@ function layout(req, titulo, cuerpo, scripts = []) {
     ${u.superadmin
     ? `${item('cuentas', '/admin', `${icono('cuentas')}<span class="etq">Clientes</span>`)}${item('nueva', '/admin/nueva', `${icono('nueva')}<span class="etq">Nueva cuenta</span>`)}`
     : item('negocios', '/panel', `${icono('negocios')}<span class="etq">Mis negocios</span>`)}
+    ${u.superadmin ? item('soporte', '/admin/soporte', `${icono('soporte')}<span class="etq">Soporte</span>${soporteNuevos() ? `<span class="burbuja" aria-label="${soporteNuevos()} sin responder">${soporteNuevos()}</span>` : ''}`)
+      : item('soporte', '/panel/soporte', `${icono('soporte')}<span class="etq">Soporte</span>`)}
     ${item('cuenta', '/panel/cuenta', `<span class="avatar" aria-hidden="true">${inicial}</span><span class="etq">Mi cuenta</span>`)}
   </nav>
   <form class="salir" method="post" action="/salir">${csrf(req)}<button class="boton-salir" title="Cerrar sesión">${icono('salir')}<span class="etq">Salir</span></button></form>` : `
@@ -57,10 +72,10 @@ function avisoSuscripcion(req) {
   const e = req?.suscripcion;
   if (!e) return '';
   if (e.estado === 'por_vencer') {
-    return `<div class="aviso-pago">Tu suscripción vence ${e.dias === 0 ? '<b>hoy</b>' : `en <b>${e.dias} día${e.dias === 1 ? '' : 's'}</b>`} (${esc(fechaCorta(e.vence))}). Realiza tu pago para que tu link y tu QR sigan funcionando.</div>`;
+    return `<div class="aviso-pago">Tu suscripción vence ${e.dias === 0 ? '<b>hoy</b>' : `en <b>${e.dias} día${e.dias === 1 ? '' : 's'}</b>`} (${esc(fechaCorta(e.vence))}). Realiza tu pago para que tu link y tu QR sigan funcionando. <a href="/panel/soporte?tema=pago">¿Cómo pago? Contacta a soporte</a></div>`;
   }
   if (e.estado === 'gracia') {
-    return `<div class="error"><b>Tu suscripción venció el ${esc(fechaCorta(e.vence))}.</b> Si no se registra tu pago, tu cuenta se suspende el ${esc(fechaCorta(e.suspendeEl))} y tu link y tu QR dejarán de funcionar.</div>`;
+    return `<div class="error"><b>Tu suscripción venció el ${esc(fechaCorta(e.vence))}.</b> Si no se registra tu pago, tu cuenta se suspende el ${esc(fechaCorta(e.suspendeEl))} y tu link y tu QR dejarán de funcionar. <a href="/panel/soporte?tema=pago">Contacta a soporte</a></div>`;
   }
   return '';
 }
@@ -75,7 +90,8 @@ function suspendida(req, e, contacto) {
   ${e.manual ? '<p>Tu cuenta está pausada por el momento. Mientras tanto, el link y el código QR de tus negocios muestran "no disponible".</p>'
     : `<p>Tu suscripción venció el <b>${esc(fechaCorta(e.vence))}</b>. Mientras tanto, el link y el código QR de tus negocios muestran "no disponible".</p>`}
   <p>Tus negocios, calificaciones y quejas <b>están guardados</b>. En cuanto se reactive, todo vuelve a funcionar al instante.</p>
-  <p class="tarjeta">Para pagar o reactivar tu cuenta: <b>${esc(contacto)}</b></p>
+  ${config.suscripcion.contacto ? `<p class="tarjeta">Para pagar o reactivar tu cuenta: <b>${esc(contacto)}</b></p>` : '<p>Para pagar o reactivar tu cuenta, escríbenos:</p>'}
+  ${botonesContacto('?tema=pago')}
 </section>`);
 }
 
@@ -513,6 +529,58 @@ function adminNueva(req, { errores: e = [], valores: v = {}, fechas = {} } = {})
 </section>`);
 }
 
+// ---------- Soporte (cliente) ----------
+const ESTADO_SOPORTE = { nuevo: ['Enviado', 'pill'], respondido: ['Respondido', 'pill ok'] };
+function soporte(req, mensajes, { tipos = {}, tipo, mensaje = '', ok, errores: e = [] } = {}) {
+  const elegido = tipos[tipo] ? tipo : 'duda';
+  return layout(req, 'Soporte', `
+<section class="medio">
+  <div class="titulo-fila"><div><p class="ceja">ReviewMe · Soporte</p><h1>¿En qué te ayudamos?</h1>
+    <p class="nota">Dudas, pagos, ideas para mejorar o algo que no funciona: escríbenos y te contestamos a tu correo (${esc(req.usuario.email)}).</p></div></div>
+  ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+  <form class="tarjeta" method="post" action="/panel/soporte">${csrf(req)}
+    <fieldset class="temas"><legend>Tema</legend>
+      ${Object.entries(tipos).map(([k, t]) => `<label class="tema"><input type="radio" name="tipo" value="${k}"${k === elegido ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}
+    </fieldset>
+    <label>Tu mensaje<textarea name="mensaje" rows="6" maxlength="3000" required placeholder="Cuéntanos con detalle. Si es un problema, dinos qué estabas haciendo y qué pasó.">${esc(mensaje)}</textarea></label>
+    <button class="primario ancho">${icono('soporte')} Enviar a soporte</button>
+  </form>
+  ${config.soporte.whatsapp || config.soporte.email ? `<div class="tarjeta otros-medios"><h2>¿Prefieres otro medio?</h2>
+    <div class="contacto-soporte">
+      ${config.soporte.whatsapp ? `<a class="secundario" href="${esc(linkWhatsApp(config.soporte.whatsapp))}" target="_blank" rel="noopener">${icono('whatsapp')} WhatsApp ${esc(config.soporte.whatsapp)}</a>` : ''}
+      ${config.soporte.email ? `<a class="secundario" href="mailto:${esc(config.soporte.email)}">${icono('correo')} ${esc(config.soporte.email)}</a>` : ''}
+    </div></div>` : ''}
+  ${mensajes.length ? `<section class="tarjeta"><h2>Tus mensajes</h2>
+    <div class="hilos">${mensajes.map((m) => { const [t, c] = ESTADO_SOPORTE[m.estado] || ESTADO_SOPORTE.nuevo; return `
+      <div class="hilo"><div class="hilo-cabeza"><b>${esc(tipos[m.tipo] || m.tipo)}</b><span class="${c}">${t}</span><small>${fecha(m.creado_en)}</small></div>
+      <p>${esc(m.mensaje)}</p></div>`; }).join('')}</div></section>` : ''}
+</section>`);
+}
+
+// ---------- Soporte (admin): bandeja de mensajes ----------
+const TEMAS_SOPORTE = { duda: 'Duda', mejora: 'Idea o mejora', pago: 'Pagos', problema: 'Algo no funciona', otro: 'Otro' };
+function adminSoporte(req, mensajes, { ok } = {}) {
+  const nuevos = mensajes.filter((m) => m.estado === 'nuevo').length;
+  return layout(req, 'Soporte', `
+<div class="titulo-fila"><div><p class="ceja">ReviewMe · Admin</p><h1>Soporte</h1>
+  <p class="nota">${nuevos ? `<b>${nuevos} mensaje${nuevos === 1 ? '' : 's'} sin responder.</b> ` : 'Todo respondido. '}Los mensajes también llegan a ${esc(config.soporte.email || config.superadminEmail || 'tu correo')}.</p></div></div>
+${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
+  <article class="tarjeta hilo${m.estado === 'nuevo' ? ' nuevo' : ''}">
+    <div class="hilo-cabeza">
+      <span class="avatar grande" aria-hidden="true">${esc(String(m.nombre || '?').charAt(0).toUpperCase())}</span>
+      <span><a href="/admin/clientes/${m.usuario_id}"><b>${esc(m.nombre)}</b></a><small>${esc(m.email)} · ${fecha(m.creado_en)}</small></span>
+      <span class="pill${m.tipo === 'problema' ? ' alerta' : m.tipo === 'pago' ? ' aviso' : ''}">${esc(TEMAS_SOPORTE[m.tipo] || m.tipo)}</span>
+    </div>
+    <p>${esc(m.mensaje)}</p>
+    <div class="hilo-acciones">
+      <a class="primario" href="mailto:${esc(m.email)}?subject=${encodeURIComponent('Re: ' + (TEMAS_SOPORTE[m.tipo] || 'Soporte') + ' · ReviewMe')}">${icono('correo')} Responder por correo</a>
+      <form method="post" action="/admin/soporte/${m.id}">${csrf(req)}<input type="hidden" name="estado" value="${m.estado === 'nuevo' ? 'respondido' : 'nuevo'}">
+        <button class="secundario">${m.estado === 'nuevo' ? 'Marcar como respondido' : 'Marcar como pendiente'}</button></form>
+    </div>
+  </article>`).join('')}</div>` : '<div class="tarjeta vacio"><h2>Sin mensajes todavía</h2><p>Cuando un cliente escriba desde «Soporte», aparece aquí.</p></div>'}`);
+}
+
 function portada(req) {
   return layout(req, 'ReviewMe', `
 <section class="angosto centro portada">
@@ -524,4 +592,4 @@ function portada(req) {
 </section>`);
 }
 
-module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, adminClientes, adminCliente, adminNueva, portada, suspendida, fechaCorta };
+module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, adminClientes, adminCliente, adminNueva, soporte, adminSoporte, portada, suspendida, fechaCorta };

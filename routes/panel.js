@@ -5,7 +5,7 @@ const QRCode = require('qrcode');
 const db = require('../db');
 const config = require('../config');
 const views = require('../views/panel');
-const { requiereLogin, verificarCsrf, verificarPassword, hashPassword } = require('../lib/auth');
+const { requiereLogin, verificarCsrf, verificarPassword, hashPassword, limite } = require('../lib/auth');
 const fb = require('../lib/fuerza-bruta');
 const { conArchivos, archivo, borrar, borrarSubidos } = require('../lib/uploads');
 const { resumenTexto } = require('../lib/encuesta');
@@ -20,8 +20,35 @@ router.use(requiereLogin);
 // Suscripción: si está suspendida, el panel solo muestra el aviso para pagar
 router.use((req, res, next) => {
   req.suscripcion = suscripcion.estado(req.usuario);
-  if (req.suscripcion.estado === 'suspendida') return res.status(402).send(views.suspendida(req, req.suscripcion, suscripcion.contacto()));
+  // Aunque esté suspendida, puede escribirle a soporte
+  if (req.suscripcion.estado === 'suspendida' && !req.path.startsWith('/soporte')) {
+    return res.status(402).send(views.suspendida(req, req.suscripcion, suscripcion.contacto()));
+  }
   next();
+});
+
+// ----- Soporte: el cliente nos escribe; se guarda en el panel de admin y nos llega por correo -----
+const TIPOS_SOPORTE = { duda: 'Tengo una duda', mejora: 'Idea o mejora', pago: 'Pagos y suscripción', problema: 'Algo no funciona', otro: 'Otro tema' };
+
+router.get('/soporte', (req, res) => res.send(views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, tipo: req.query.tema })));
+
+router.post('/soporte', limite('soporte', 10, 60 * 60e3), verificarCsrf, async (req, res) => {
+  const tipo = TIPOS_SOPORTE[req.body.tipo] ? req.body.tipo : 'otro';
+  const mensaje = String(req.body.mensaje || '').trim().slice(0, 3000);
+  if (mensaje.length < 5) {
+    return res.status(400).send(views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, tipo, mensaje, errores: ['Escribe tu mensaje (al menos unas palabras).'] }));
+  }
+  db.crearMensajeSoporte({ usuarioId: req.usuario.id, tipo, mensaje });
+  // Además del panel, nos avisa por correo (si falla, el mensaje ya quedó guardado)
+  const para = config.soporte.email || config.superadminEmail;
+  if (para) {
+    mailer.enviar({
+      to: para, replyTo: req.usuario.email,
+      subject: `[Soporte] ${TIPOS_SOPORTE[tipo]} · ${req.usuario.nombre}`,
+      text: `${req.usuario.nombre} (${req.usuario.email}) escribió a soporte.\nTema: ${TIPOS_SOPORTE[tipo]}\n\n${mensaje}\n\nResponde a este correo para contestarle, o míralo en ${config.baseUrl}/admin/soporte`,
+    }).catch((err) => console.error('No se pudo avisar del mensaje de soporte:', err.message));
+  }
+  res.send(views.soporte(req, db.mensajesSoporteDe(req.usuario.id), { tipos: TIPOS_SOPORTE, ok: 'Listo, recibimos tu mensaje. Te contestamos a tu correo lo antes posible.' }));
 });
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;

@@ -254,3 +254,32 @@ test('reiniciar suscripción: solo con el código de 4 cifras, y empieza desde h
   await admin.form(`/admin/usuarios/${cliente}/reiniciar`, { _csrf: c, periodo: 'anual', confirmar: s.codigoReinicio(db.usuarioPorId(cliente)) });
   assert.strictEqual(db.usuarioPorId(cliente).pagado_hasta, s.sumarMeses(hoy, 12));
 });
+
+test('soporte: el cliente escribe (aunque esté suspendido), se guarda y el admin lo ve y lo marca', async () => {
+  fijar(-10); // suspendido: el panel se bloquea pero soporte sí abre
+  assert.strictEqual((await dueno('/panel')).status, 402);
+  const pag = await dueno('/panel/soporte?tema=pago');
+  assert.strictEqual(pag.status, 200);
+  const html = await pag.text();
+  assert.match(html, /value="pago" checked/);
+  const csrf = html.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
+  let r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'pago', mensaje: 'Hola' });
+  assert.strictEqual(r.status, 400);
+  r = await dueno.form('/panel/soporte', { _csrf: csrf, tipo: 'pago', mensaje: '¿Cómo pago la renovación? <b>gracias</b>' });
+  assert.strictEqual(r.status, 200);
+  const t = await r.text();
+  assert.match(t, /recibimos tu mensaje/);
+  assert.match(t, /&lt;b&gt;gracias/); // escapado
+  // El admin lo ve, con el globito en el menú, y lo marca como respondido
+  const adm = await (await admin('/admin/soporte')).text();
+  assert.match(adm, /¿Cómo pago la renovación\?/);
+  assert.match(adm, /class="burbuja"/);
+  assert.match(adm, /mailto:carlos@ejemplo\.com/);
+  const id = db.mensajesSoporte()[0].id;
+  const c = await csrfDe(admin, '/admin/soporte');
+  await admin.form(`/admin/soporte/${id}`, { _csrf: c, estado: 'respondido' });
+  assert.strictEqual(db.contarSoporteNuevos(), 0);
+  // Un dueño no puede ver la bandeja del admin
+  assert.strictEqual((await dueno('/admin/soporte')).status, 404);
+  fijar(30);
+});

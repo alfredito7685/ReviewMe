@@ -80,6 +80,12 @@ const config = {
   },
 };
 
+// Soporte: a dónde llegan los mensajes de los clientes (además de guardarse en el panel de admin)
+config.soporte = {
+  email: (process.env.SOPORTE_EMAIL || (config.dominioNegocios ? `soporte@${config.dominioNegocios}` : '')).trim().toLowerCase(),
+  whatsapp: (process.env.SOPORTE_WHATSAPP || '').trim(),
+};
+
 config.marca.completa = config.marca.empresa ? `${config.marca.producto} by ${config.marca.empresa}` : config.marca.producto;
 
 module.exports = config;
