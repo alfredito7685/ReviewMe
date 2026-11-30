@@ -12,6 +12,8 @@ const TEMA_INICIAL = `<script>try{var t=localStorage.getItem('rm_tema');if(t==='
 
 // Íconos de trazo (24×24, toman el color del texto)
 const ICONOS = {
+  estrella: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
+  imagen: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
   negocios: '<path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10 5 4h14l2 6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/>',
   cuentas: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4.8a3.2 3.2 0 0 1 0 6.4"/><path d="M18.5 14.4A6 6 0 0 1 21 20"/>',
   salir: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m10 17-5-5 5-5"/><path d="M5 12h11"/>',
@@ -132,23 +134,75 @@ function registro({ errores: e = [], valores = {}, primero }) {
 </section>`);
 }
 
+// Tarjeta de suscripción: periodo pagado (inicio → fin), días que quedan y cómo renovar
+function tarjetaSuscripcion(req) {
+  const u = req.usuario, p = plan(u), e = req.suscripcion || {};
+  const per = PERIODOS[u.ciclo] || PERIODOS.mensual;
+  const [txt, cls] = ESTADOS[e.estado] || ESTADOS.sin_vencimiento;
+  let cuerpo;
+  if (!u.pagado_hasta || e.estado === 'sin_vencimiento') {
+    cuerpo = `<p class="nota">Tu cuenta no tiene fecha de vencimiento.</p>`;
+  } else {
+    const fin = u.pagado_hasta;
+    const inicio = sumarMeses(fin, -per.meses);
+    const total = Math.max(1, diasEntre(inicio, fin));
+    const pasados = Math.min(total, Math.max(0, diasEntre(inicio, hoyISO())));
+    const pct = Math.round((pasados / total) * 100);
+    const resta = e.estado === 'gracia' ? `<b>Venció.</b> Tu cuenta se suspende el ${esc(fechaCorta(e.suspendeEl))} si no se registra tu pago.`
+      : e.estado === 'suspendida' ? (e.manual ? 'Tu cuenta está suspendida.' : `<b>Venció el ${esc(fechaCorta(fin))}.</b>`)
+      : e.dias === 0 ? '<b>Vence hoy.</b>' : `Te quedan <b>${e.dias} día${e.dias === 1 ? '' : 's'}</b>.`;
+    cuerpo = `
+      <div class="periodo">
+        <div><small>Inicio del periodo</small><b>${esc(fechaCorta(inicio))}</b></div>
+        <span class="flecha-periodo" aria-hidden="true">→</span>
+        <div class="fin"><small>Vence</small><b>${esc(fechaCorta(fin))}</b></div>
+      </div>
+      <div class="avance${e.estado === 'activa' ? '' : ' ' + (e.estado === 'por_vencer' ? 'aviso' : 'alerta')}" role="img" aria-label="${pct}% del periodo usado"><i style="width:${pct}%"></i></div>
+      <p class="resta">${resta}</p>`;
+  }
+  return `<div class="tarjeta suscripcion">
+    <div class="tarjeta-cabeza"><h2>Tu suscripción</h2><span class="${cls}">${txt}</span></div>
+    <dl class="susc-datos">
+      <div><dt>Plan</dt><dd>${esc(p.nombre)} <small>· hasta ${limiteTxt(p.negocios)} negocio${p.negocios === 1 ? '' : 's'}</small></dd></div>
+      <div><dt>Cobro</dt><dd>${esc(per.nombre)} <small>· cada ${esc(per.corto)}</small></dd></div>
+    </dl>
+    ${cuerpo}
+    ${u.pagado_hasta ? `<a class="primario ancho" href="/panel/soporte?tema=pago">${icono('soporte')} Renovar o cambiar de plan</a>` : ''}
+  </div>`;
+}
+
 function cuenta(req, { errores: e = [], ok }) {
-  const u = req.usuario, p = plan(u);
+  const u = req.usuario;
+  const sop = config.soporte;
   return layout(req, 'Mi cuenta', `
-<section class="angosto">
-  <h1>Mi cuenta</h1>
-  <div class="tarjeta">
-    <p><b>${esc(u.nombre)}</b><br>${esc(u.email)}</p>
-    <p>Plan <b>${esc(p.nombre)}</b>: hasta ${limiteTxt(p.negocios)} negocio${p.negocios === 1 ? '' : 's'}.</p>
+<div class="titulo-fila"><div><p class="ceja">ReviewMe · Panel</p><h1>Mi cuenta</h1></div></div>
+${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
+<div class="cuenta-grid">
+  <div>
+    ${tarjetaSuscripcion(req)}
+    <form class="tarjeta" method="post" action="/panel/cuenta">${csrf(req)}
+      <h2>Cambiar contraseña</h2>
+      <label>Contraseña actual<input type="password" name="actual" required autocomplete="current-password"></label>
+      <label>Contraseña nueva (mínimo 8)<input type="password" name="nueva" required minlength="8" autocomplete="new-password"></label>
+      <button class="primario">Guardar contraseña</button>
+    </form>
   </div>
-  <h2>Cambiar contraseña</h2>
-  ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
-  <form class="tarjeta" method="post" action="/panel/cuenta">${csrf(req)}
-    <label>Contraseña actual<input type="password" name="actual" required autocomplete="current-password"></label>
-    <label>Contraseña nueva (mínimo 8)<input type="password" name="nueva" required minlength="8" autocomplete="new-password"></label>
-    <button class="primario">Guardar contraseña</button>
-  </form>
-</section>`);
+  <aside>
+    <div class="tarjeta perfil">
+      <span class="avatar grande" aria-hidden="true">${esc(String(u.nombre || '?').charAt(0).toUpperCase())}</span>
+      <div><b>${esc(u.nombre)}</b><small>${esc(u.email)}</small></div>
+    </div>
+    <div class="tarjeta ayuda-soporte">
+      <h2>¿Necesitas ayuda?</h2>
+      <p class="nota">Dudas, pagos, cambios de plan o algo que no funciona. Te contestamos a tu correo.</p>
+      <div class="contacto-soporte columna">
+        <a class="primario" href="/panel/soporte">${icono('soporte')} Escribir a soporte</a>
+        ${sop.whatsapp ? `<a class="secundario" href="${esc(linkWhatsApp(sop.whatsapp))}" target="_blank" rel="noopener">${icono('whatsapp')} WhatsApp ${esc(sop.whatsapp)}</a>` : ''}
+        ${sop.email ? `<a class="secundario" href="mailto:${esc(sop.email)}">${icono('correo')} ${esc(sop.email)}</a>` : ''}
+      </div>
+    </div>
+  </aside>
+</div>`);
 }
 
 // ---------- Mis negocios ----------
@@ -183,13 +237,14 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
     <label class="subida">${actual ? `<img src="/uploads/${esc(actual)}" alt="">` : '<span class="flecha">⇧</span>'}
       <input type="file" name="${campo}" accept="image/png,image/jpeg,image/webp,image/svg+xml"><small>${ayuda}</small></label>`;
   return layout(req, nuevo ? 'Crear negocio' : 'Editar negocio', `
-<section class="medio">
+<section class="con-ayuda">
   <div class="titulo-fila">
     <div><p class="ceja">ReviewMe · Panel</p><h1>${nuevo ? 'Crear negocio' : 'Editar negocio'}</h1>
     <p class="nota">Agrega tu marca y crea embudos de reseñas para compartir</p></div>
     <a class="secundario" href="${nuevo ? '/panel' : `/panel/negocios/${n.id}`}">← Volver al panel</a>
   </div>
   ${errores(e)}
+  <div class="form-y-ayuda">
   <form class="tarjeta" method="post" action="${nuevo ? '/panel/negocios' : `/panel/negocios/${n.id}`}" enctype="multipart/form-data">${csrf(req)}
     <div class="dos">
       <div><span class="etq">Logo del negocio</span>${subida('logo', 'PNG, JPG o SVG', n.logo)}</div>
@@ -198,16 +253,13 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
     <label>Nombre del negocio<input name="nombre" required maxlength="80" placeholder="Nombre de tu negocio" value="${c('nombre', '')}"></label>
     <fieldset class="correos">
       <legend>¿A quién le llegan las quejas?</legend>
-      <p class="nota">Siempre te llegan a ti. Si quieres, agrega un correo más (un encargado o socio): los dos reciben el mismo aviso al mismo tiempo.</p>
       <div class="lista-correos">
-        <label>Correo principal <span class="suave">(el de tu cuenta)</span>
-          <span class="correo-fijo">${icono('correo')} ${esc(dueno)} <i>Fijo</i></span>
-          <small>Es el correo con el que entras. No se puede cambiar aquí, así nadie puede quitarte las quejas.</small></label>
+        <div class="campo"><span class="etq">Correo principal</span>
+          <span class="correo-fijo">${icono('correo')} <span>${esc(dueno)}</span> <i>Fijo</i></span></div>
         <label>Correo adicional (opcional)<input type="email" name="correo2" maxlength="150" placeholder="encargado@ejemplo.com" value="${esc(extra)}"></label>
       </div>
     </fieldset>
-    <label class="resaltado">URL del perfil de Google<input type="url" name="google_url" required placeholder="https://g.page/tu-negocio" value="${c('google_url', '')}">
-      <small>En tu Perfil de Empresa de Google: «Pedir reseñas» → copia el enlace.</small></label>
+    <label class="resaltado">URL del perfil de Google<input type="url" name="google_url" required placeholder="https://g.page/tu-negocio" value="${c('google_url', '')}"></label>
     <span class="etq">Colores de marca</span>
     <div class="colores">${color('color_principal', '#2563eb', 'Principal')}${color('color_secundario', '#f97316', 'Secundario')}</div>
     <span class="etq">Colores de fondo</span>
@@ -219,11 +271,31 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
       <label><input type="radio" name="tipo_encuesta" value="restaurante"${n.tipo_encuesta === 'restaurante' ? ' checked' : ''}>
         <span><b>Restaurante</b><small>En 1 pantalla: sucursal, qué pasó, salud y contacto. Detalles opcionales.</small></span></label>
     </div>
-    <label data-si-tipo>Sucursales (una por línea)<textarea name="sucursales" rows="3" placeholder="Sucursal Centro&#10;Sucursal Norte">${esc((n.sucursales || []).join('\n'))}</textarea>
-      <small>Si lo dejas vacío, no se pregunta la sucursal.</small></label>
+    <label data-si-tipo>Sucursales (una por línea, opcional)<textarea name="sucursales" rows="3" placeholder="Sucursal Centro&#10;Sucursal Norte">${esc((n.sucursales || []).join('\n'))}</textarea></label>
     <button class="primario ancho">${nuevo ? '+ Crear negocio' : 'Guardar cambios'}</button>
     ${nuevo ? '<p class="nota centro">Al crearlo, recibes un link para compartir tu embudo de reseñas</p>' : ''}
   </form>
+  <aside class="ayuda-lateral" aria-label="Ayuda">
+    <div class="ayuda-bloque">
+      <h3>${icono('correo')} ¿A quién le llegan las quejas?</h3>
+      <p>Siempre al <b>correo de tu cuenta</b> (${esc(dueno)}). Está fijo para que nadie, ni un empleado con acceso al panel, pueda desviar las quejas.</p>
+      <p>Si quieres, agrega <b>un correo más</b> (un encargado o socio). Los dos reciben el mismo aviso al mismo tiempo.</p>
+    </div>
+    <div class="ayuda-bloque">
+      <h3>${icono('estrella')} URL de Google</h3>
+      <p>Abre tu Perfil de Empresa en Google, toca <b>«Pedir reseñas»</b> y copia el enlace. Ahí llegan los clientes que califican con 4 o 5 estrellas.</p>
+    </div>
+    <div class="ayuda-bloque">
+      <h3>${icono('imagen')} Logo, banner y colores</h3>
+      <p>Se muestran en la página que ve tu cliente. Usa el logo en PNG o SVG y un banner de unos 800×400 px.</p>
+    </div>
+    <div class="ayuda-bloque">
+      <h3>${icono('negocios')} Formulario de 1 a 3 estrellas</h3>
+      <p><b>Sencillo:</b> opinión y datos de contacto. <b>Restaurante:</b> además pregunta la sucursal y qué salió mal.</p>
+      <p>Si dejas las sucursales vacías, no se pregunta la sucursal.</p>
+    </div>
+  </aside>
+  </div>
 </section>`);
 }
 
@@ -336,7 +408,7 @@ const ESTADOS = {
   suspendida: ['Suspendida', 'pill alerta'],
 };
 
-const { PERIODOS } = require('../lib/suscripcion');
+const { PERIODOS, sumarMeses, diasEntre, hoy: hoyISO } = require('../lib/suscripcion');
 const { MOTIVOS_BAJA, CUANDO_BAJA } = require('../lib/baja');
 const CICLOS = Object.fromEntries(Object.entries(PERIODOS).map(([k, p]) => [k, p.nombre]));
 const avisoTxt = (k) => (k === 'anual' ? config.suscripcion.diasAvisoAnual : k === 'trimestral' ? config.suscripcion.diasAvisoTrimestral : config.suscripcion.diasAviso);
