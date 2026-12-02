@@ -234,6 +234,11 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
 const DIAS = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
 const horaTxt = (h) => { const f = (x) => `${((x + 11) % 12) + 1}`; return `${f(h)}–${f(h + 1)} ${h + 1 < 12 || h + 1 === 24 ? 'a. m.' : 'p. m.'}`; };
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+// Color del promedio: va cambiando poco a poco de rojo (1★) a naranja, amarillo, lima y verde (5★).
+// Solo da el tono (--h); el CSS pone la luz según el modo claro u oscuro para que siempre se lea.
+const tonoEstrellas = (v) => { const t = Math.max(0, Math.min(1, (Number(v) - 1) / 4)); return Math.round(Math.pow(t, 1.15) * 135); };
+const promedioColor = (v, sufijo = '') => (v ? `<b class="prom" style="--h:${tonoEstrellas(v)}">${Number(v).toFixed(1)}${sufijo}</b>` : '<b>–</b>');
+const reglaArcoiris = (v) => (v ? `<span class="arcoiris" aria-hidden="true"><i style="left:${Math.round(((Math.max(1, Math.min(5, v)) - 1) / 4) * 100)}%;--h:${tonoEstrellas(v)}"></i></span>` : '');
 const miles = (n) => Number(n || 0).toLocaleString('es-MX');
 function medidor(p, grande, chico, etiqueta) {
   return `<div class="medidor" style="--p:${Math.max(0, Math.min(100, p))}" role="img" aria-label="${esc(etiqueta)}"><div><b>${grande}</b><small>${chico}</small></div></div>`;
@@ -271,7 +276,7 @@ function inicio(req, negocios, s = null) {
     <div class="mini3">
       <div><b>${miles(s.visitas)}</b><span>Entraron</span></div>
       <div class="destacado"><b>${miles(s.calificaciones)}</b><span>Calificaron</span></div>
-      <div><b>${s.promedio || '–'}${s.promedio ? '★' : ''}</b><span>Promedio</span></div>
+      <div>${promedioColor(s.promedio, '★')}<span>Promedio</span></div>
     </div>
   </div>
   <a class="tarjeta color-verde" href="/panel/negocios/${conQuejas.id}#quejas">
@@ -301,7 +306,7 @@ ${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
   <a class="tarjeta negocio" href="/panel/negocios/${n.id}">
     <span class="logo-p">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
     <span><b>${esc(n.nombre)}</b><br><small>${esc(urlNegocio(n))}</small></span>
-    <span class="cifras"><span><b>${n.calificaciones}</b> calificaciones</span><span><b>${n.promedio ?? '–'}</b> promedio</span>
+    <span class="cifras"><span><b>${n.calificaciones}</b> calificaciones</span><span>${promedioColor(n.promedio, '★')} promedio</span>
     <span class="${n.pendientes ? 'rojo' : ''}"><b>${n.pendientes}</b> quejas pendientes</span></span>
   </a>`).join('')}</div>`
   : '<div class="tarjeta vacio"><h2>Aún no tienes negocios</h2><p>Crea el primero: sube tu logo, pega la URL de tu perfil de Google y recibe tu link para compartir.</p></div>'}`);
@@ -385,7 +390,7 @@ function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba, stats:
   const link = urlNegocio(n);
   const barras = [5, 4, 3, 2, 1].map((i) => {
     const pct = r.total ? Math.round((r.dist[i] / r.total) * 100) : 0;
-    return `<div class="barra"><span>${i} ★</span><div><i class="${i >= config.minEstrellasGoogle ? '' : 'baja'}" style="width:${pct}%"></i></div><span>${r.dist[i]}</span></div>`;
+    return `<div class="barra"><span>${i} ★</span><div><i style="width:${pct}%;--h:${tonoEstrellas(i)}"></i></div><span>${r.dist[i]}</span></div>`;
   }).join('');
   const filasQ = quejas.map((q) => {
     const d = q.datos;
@@ -431,7 +436,7 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
 <div class="kpis">
   ${s ? `<div class="kpi"><b>${miles(s.visitas)}</b><span>Entraron (${s.dias} días)</span></div>` : ''}
   <div class="kpi"><b>${r.total}</b><span>Calificaciones</span></div>
-  <div class="kpi"><b>${r.promedio}</b><span>Promedio ★</span></div>
+  <div class="kpi kpi-prom">${promedioColor(r.promedio, '★')}<span>Promedio</span>${reglaArcoiris(r.promedio)}</div>
   <div class="kpi"><b>${r.google}</b><span>Enviados a Google (${config.minEstrellasGoogle}–5★)</span></div>
   <div class="kpi ${r.pendientes ? 'alerta' : ''}"><b>${r.pendientes}</b><span>Quejas pendientes${r.urgentes ? ` · ${r.urgentes} urgente${r.urgentes > 1 ? 's' : ''}` : ''}</span></div>
 </div>
@@ -656,7 +661,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
       <span class="logo-p">${x.logo ? `<img src="/uploads/${esc(x.logo)}" alt="">` : '★'}</span>
       <span><b>${esc(x.nombre)}</b><a href="${esc(urlNegocio(x))}" target="_blank" rel="noopener">${esc(urlNegocio(x).replace(/^https?:\/\//, ''))}</a></span>
       <span class="dato"><b>${x.calificaciones}</b><small>calificaciones</small></span>
-      <span class="dato"><b>${x.promedio ?? '—'}</b><small>promedio</small></span>
+      <span class="dato">${promedioColor(x.promedio, '★')}<small>promedio</small></span>
       <span class="dato"><b class="${x.pendientes ? 'rojo' : ''}">${x.pendientes}</b><small>quejas pendientes</small></span>
     </div>`).join('')}</div>` : '<p class="nota">Todavía no crea ningún negocio.</p>'}
 </section>

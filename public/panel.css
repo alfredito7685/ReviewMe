@@ -12,6 +12,7 @@
   --campo: rgba(255, 255, 255, .07); --solido: #151a2b;
   --luz1: rgba(67, 56, 202, .55); --luz2: rgba(180, 83, 9, .42); --luz3: rgba(14, 116, 144, .32);
   --vidrio: blur(22px) saturate(140%);
+  --luz-prom: 64%; --luz-barra: 56%;
 }
 :root[data-tema="claro"] {
   color-scheme: light;
@@ -24,6 +25,7 @@
   --sombra: rgba(15, 23, 42, .12);
   --campo: rgba(255, 255, 255, .78); --solido: #fff;
   --luz1: rgba(99, 102, 241, .32); --luz2: rgba(245, 158, 11, .26); --luz3: rgba(14, 165, 233, .2);
+  --luz-prom: 33%; --luz-barra: 50%;
 }
 * { box-sizing: border-box; min-width: 0; }
 html { background: var(--fondo); }
@@ -502,3 +504,13 @@ label.check small { color: var(--suave); opacity: .8; }
   .cifra-grande { font-size: 46px; }
 }
 .hilo > p { align-self: flex-start; max-width: 760px; padding: 12px 16px; border-radius: 18px 18px 18px 6px; background: var(--pista); }
+
+/* Promedio de estrellas con color que evoluciona (rojo → naranja → amarillo → lima → verde) */
+.prom { color: hsl(var(--h, 45) 88% var(--luz-prom)) !important; }
+.mini3 .prom { text-shadow: 0 0 18px hsl(var(--h, 45) 90% 50% / .35); }
+.tarjeta .barra i { background: hsl(var(--h, 45) 85% var(--luz-barra)) !important; }
+.arcoiris { position: relative; display: block; height: 6px; margin-top: 10px; border-radius: 3px;
+  background: linear-gradient(90deg, hsl(0 85% 55%), hsl(22 90% 55%), hsl(45 92% 52%), hsl(75 80% 48%), hsl(100 70% 45%), hsl(135 65% 42%)); }
+.arcoiris i { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: hsl(var(--h, 45) 88% 55%); border: 2px solid var(--solido); box-shadow: 0 0 0 1px hsl(var(--h, 45) 88% 55%), 0 0 12px hsl(var(--h, 45) 90% 55% / .6); }
+.kpi-prom { position: relative; }
