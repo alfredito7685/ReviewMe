@@ -102,6 +102,8 @@ for (const col of ['pagado_hasta', 'aviso_vence', 'aviso_suspension', 'ultimo_ac
 }
 // ciclo de cobro: 'mensual' o 'anual' (al registrar un pago se suma 1 mes o 1 año)
 // Soporte de pagos: periodo y plan que pide el cliente
+// Local o sucursal de cada negocio (ej. "Av. Universidad"), para distinguir varios negocios de la misma marca
+if (!db.prepare('PRAGMA table_info(negocios)').all().some((c) => c.name === 'local')) db.exec('ALTER TABLE negocios ADD COLUMN local TEXT');
 const colSoporte = db.prepare('PRAGMA table_info(soporte)').all().map((c) => c.name);
 for (const col of ['periodo', 'plan', 'respuesta', 'respondido_en', 'motivo', 'cuando']) if (!colSoporte.includes(col)) db.exec(`ALTER TABLE soporte ADD COLUMN ${col} TEXT`);
 // suspendido: suspensión manual del admin (independiente del pago)
@@ -134,7 +136,7 @@ function leerQueja(x) {
   return x ? { ...x, datos: JSON.parse(x.datos) } : null;
 }
 
-const COLUMNAS_NEGOCIO = ['nombre', 'correo', 'google_url', 'logo', 'banner', 'color_principal', 'color_secundario',
+const COLUMNAS_NEGOCIO = ['nombre', 'local', 'correo', 'google_url', 'logo', 'banner', 'color_principal', 'color_secundario',
   'color_fondo', 'color_tarjeta', 'color_estrellas', 'tipo_encuesta', 'sucursales'];
 
 module.exports = {
@@ -209,7 +211,7 @@ module.exports = {
 
   // ----- Negocios -----
   crearNegocio(usuarioId, datos) {
-    let base = slugify(datos.nombre), slug = base, i = 2;
+    let base = slugify(`${datos.nombre} ${datos.local || ''}`.trim()), slug = base, i = 2;
     while (config.subdominiosReservados.includes(slug) || q('SELECT 1 FROM negocios WHERE slug = ?').get(slug)) slug = `${base}-${i++}`;
     const cols = COLUMNAS_NEGOCIO.filter((c) => datos[c] !== undefined);
     const vals = cols.map((c) => (c === 'sucursales' ? JSON.stringify(datos[c]) : datos[c]));
@@ -217,6 +219,16 @@ module.exports = {
       .run(usuarioId, slug, ...vals).lastInsertRowid;
     return Number(id);
   },
+  // Cambia el link de un negocio recién duplicado (aún sin visitas ni calificaciones, así que nadie tiene el QR viejo)
+  renombrarSlug(id, texto) {
+    const actual = q('SELECT slug FROM negocios WHERE id = ?').get(id)?.slug;
+    let base = slugify(texto), slug = base, i = 2;
+    if (!base || slug === actual) return actual;
+    while (config.subdominiosReservados.includes(slug) || q('SELECT 1 FROM negocios WHERE slug = ? AND id != ?').get(slug, id)) slug = `${base}-${i++}`;
+    q('UPDATE negocios SET slug = ? WHERE id = ?').run(slug, id);
+    return slug;
+  },
+  sinUso: (id) => !q('SELECT 1 FROM calificaciones WHERE negocio_id = ? LIMIT 1').get(id) && !q('SELECT 1 FROM visitas WHERE negocio_id = ? LIMIT 1').get(id),
   actualizarNegocio(id, datos) {
     const cols = COLUMNAS_NEGOCIO.filter((c) => datos[c] !== undefined);
     if (!cols.length) return;

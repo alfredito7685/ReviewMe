@@ -82,6 +82,7 @@ function validarNegocio(b, dueno) {
   const e = [];
   const d = {
     nombre: String(b.nombre || '').trim().slice(0, 80),
+    local: String(b.local || '').trim().slice(0, 60) || null,
     // El principal siempre es el correo de la cuenta (lo que llegue en el formulario se ignora) + 1 opcional
     correo: correos.armar(dueno, String(b.correo2 || '').slice(0, 150)),
     correo2: String(b.correo2 || '').trim().slice(0, 150),
@@ -202,6 +203,28 @@ router.get('/negocios/:id/editar', (req, res) => {
   if (n) res.send(views.formNegocio(req, { negocio: n }));
 });
 
+// Duplicar: copia logo, banner, colores, encuesta y correos para crear otro local de la misma marca
+router.post('/negocios/:id/duplicar', verificarCsrf, (req, res) => {
+  const n = propio(req, res, req.params.id);
+  if (!n) return;
+  if (db.contarNegocios(req.usuario.id) >= limitePlan(req.usuario)) {
+    return res.status(400).send(views.inicio(req, db.negociosDeUsuario(req.usuario.id), db.estadisticas({ usuarioId: req.usuario.id }),
+      { error: 'Tu plan ya no permite más negocios. Para agregar otro local, pide un cambio de plan en Soporte.' }));
+  }
+  const copiar = (nombre) => {
+    if (!nombre || !/^[a-f0-9]{24}\.(png|jpg|webp|svg)$/.test(nombre)) return null;
+    const nuevo = require('crypto').randomBytes(12).toString('hex') + require('path').extname(nombre);
+    try { require('fs').copyFileSync(require('path').join(config.uploadsDir, nombre), require('path').join(config.uploadsDir, nuevo)); return nuevo; } catch { return null; }
+  };
+  const datos = {};
+  for (const c of ['nombre', 'correo', 'google_url', 'color_principal', 'color_secundario', 'color_fondo', 'color_tarjeta', 'color_estrellas', 'tipo_encuesta', 'sucursales']) datos[c] = n[c];
+  datos.local = 'Nuevo local';
+  datos.logo = copiar(n.logo);
+  datos.banner = copiar(n.banner);
+  const id = db.crearNegocio(req.usuario.id, datos);
+  res.redirect(303, `/panel/negocios/${id}/editar?duplicado=1`);
+});
+
 router.post('/negocios/:id', conArchivos(['logo', 'banner']), verificarCsrf, (req, res) => {
   const n = propio(req, res, req.params.id);
   if (!n) return borrarSubidos(req);
@@ -219,6 +242,8 @@ router.post('/negocios/:id', conArchivos(['logo', 'banner']), verificarCsrf, (re
     }
   }
   db.actualizarNegocio(n.id, datos);
+  // Copia recién duplicada: su link toma el nombre del local real (ej. costa-linda-av-universidad)
+  if (n.local === 'Nuevo local' && datos.local && datos.local !== 'Nuevo local' && db.sinUso(n.id)) db.renombrarSlug(n.id, `${datos.nombre} ${datos.local}`);
   res.redirect(303, `/panel/negocios/${n.id}`);
 });
 

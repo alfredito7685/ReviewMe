@@ -136,3 +136,7 @@ textarea { resize: vertical; }
 .legal-doc { width: min(720px, 100%); line-height: 1.6; }
 .legal-doc h1 { font-size: 26px; }
 .legal-doc h2 { font-size: 17px; margin: 20px 0 4px; }
+
+/* Local o sucursal (cuando el negocio tiene varios) */
+.local-encuesta { margin: 6px 0 -4px; font-size: 13px; font-weight: 600; letter-spacing: .04em; opacity: .75; }
+.cabeza .local { display: block; font-weight: 500; font-size: 12px; opacity: .7; }

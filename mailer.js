@@ -55,13 +55,14 @@ async function enviar(correo) {
 }
 
 async function enviarAlertaQueja(negocio, queja) {
+  const nombre = negocio.local ? `${negocio.nombre} · ${negocio.local}` : negocio.nombre;
   const asunto = queja.urgente
-    ? `URGENTE: un cliente se sintió mal después de comer · ${negocio.nombre}`
-    : `Nueva queja de ${queja.estrellas}★ · ${negocio.nombre}`;
+    ? `URGENTE: un cliente se sintió mal después de comer · ${nombre}`
+    : `Nueva queja de ${queja.estrellas}★ · ${nombre}`;
   const lineas = [
     queja.urgente
       ? 'Un cliente reporta que alguien se sintió mal después de comer. Contáctalo hoy mismo.\n'
-      : `Un cliente calificó a ${negocio.nombre} con ${queja.estrellas} de 5 estrellas.\n`,
+      : `Un cliente calificó a ${nombre} con ${queja.estrellas} de 5 estrellas.\n`,
     ...resumenTexto(queja).map(([k, v]) => `${k}: ${v}`),
     queja.foto ? '\nAdjuntó una foto (la ves en el panel).' : '',
     `\nVer la queja: ${config.baseUrl}/panel/quejas/${queja.id}`,

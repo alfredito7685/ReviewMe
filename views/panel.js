@@ -2,7 +2,7 @@ const { esc, fecha, estrellasTexto, documento, isotipo, logo3d } = require('./co
 const { resumenTexto } = require('../lib/encuesta');
 const config = require('../config');
 const { smtpListo } = require('../mailer');
-const { urlNegocio } = require('../lib/links');
+const { urlNegocio, nombreCompleto } = require('../lib/links');
 const correos = require('../lib/correos');
 
 const csrf = (req) => `<input type="hidden" name="_csrf" value="${esc(req.csrf)}">`;
@@ -25,6 +25,7 @@ const ICONOS = {
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
   luna: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/>',
   cuenta: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/>',
+  ubicacion: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
   qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M17 20h3v-3"/>',
   nfc: '<path d="M7 7a7 7 0 0 1 0 10M10.5 9a4 4 0 0 1 0 6M14 5a11 11 0 0 1 0 14"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -262,7 +263,7 @@ function origenes(s) {
 }
 
 // ---------- Inicio del dueño: tablero + sus negocios ----------
-function inicio(req, negocios, s = null) {
+function inicio(req, negocios, s = null, { error } = {}) {
   const p = plan(req.usuario);
   const lleno = negocios.length >= p.negocios;
   const e = req.suscripcion || {};
@@ -301,11 +302,12 @@ function inicio(req, negocios, s = null) {
   ${lleno ? '<span class="nota">Llegaste al límite de tu plan. Para agregar más negocios, cambia de plan.</span>'
     : '<a class="primario" href="/panel/negocios/nuevo">+ Crear negocio</a>'}
 </div>
+${error ? `<div class="error">${esc(error)}</div>` : ''}
 ${tablero}
 ${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
   <a class="tarjeta negocio" href="/panel/negocios/${n.id}">
     <span class="logo-p">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
-    <span><b>${esc(n.nombre)}</b><br><small>${esc(urlNegocio(n))}</small></span>
+    <span><b>${esc(n.nombre)}</b>${n.local ? `<span class="local-pill">${icono('ubicacion')} ${esc(n.local)}</span>` : ''}<br><small>${esc(urlNegocio(n))}</small></span>
     <span class="cifras"><span><b>${n.calificaciones}</b> calificaciones</span><span>${promedioColor(n.promedio, '★')} promedio</span>
     <span class="${n.pendientes ? 'rojo' : ''}"><b>${n.pendientes}</b> quejas pendientes</span></span>
   </a>`).join('')}</div>`
@@ -330,13 +332,15 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
     <a class="secundario" href="${nuevo ? '/panel' : `/panel/negocios/${n.id}`}">← Volver al panel</a>
   </div>
   ${errores(e)}
+  ${req.query?.duplicado ? `<div class="exito"><b>Listo, se creó una copia.</b> Ya tiene el logo, los colores y la encuesta. Solo cambia el <b>local o sucursal</b> y pega el <b>link de reseñas de Google de este local</b>, y guarda.</div>` : ''}
   <div class="form-y-ayuda">
   <form class="tarjeta" method="post" action="${nuevo ? '/panel/negocios' : `/panel/negocios/${n.id}`}" enctype="multipart/form-data">${csrf(req)}
     <div class="dos">
       <div><span class="etq">Logo del negocio</span>${subida('logo', 'PNG, JPG o SVG', n.logo)}</div>
       <div><span class="etq">Banner</span>${subida('banner', '800×400 px', n.banner)}</div>
     </div>
-    <label>Nombre del negocio<input name="nombre" required maxlength="80" placeholder="Nombre de tu negocio" value="${c('nombre', '')}"></label>
+    <div class="dos"><label>Nombre del negocio<input name="nombre" required maxlength="80" placeholder="Nombre de tu negocio" value="${c('nombre', '')}"></label>
+    <label>Local o sucursal <span class="suave">(opcional)</span><input name="local" maxlength="60" placeholder="Ej. Av. Universidad" value="${c('local', '')}"></label></div>
     <fieldset class="correos">
       <legend>¿A quién le llegan las quejas?</legend>
       <div class="lista-correos">
@@ -366,6 +370,10 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
       <h3>${icono('correo')} ¿A quién le llegan las quejas?</h3>
       <p>Siempre al <b>correo de tu cuenta</b> (${esc(dueno)}). Está fijo para que nadie, ni un empleado con acceso al panel, pueda desviar las quejas.</p>
       <p>Si quieres, agrega <b>un correo más</b> (un encargado o socio). Los dos reciben el mismo aviso al mismo tiempo.</p>
+    </div>
+    <div class="ayuda-bloque">
+      <h3>${icono('ubicacion')} ¿Tienes varios locales?</h3>
+      <p>Crea <b>un negocio por local</b>, cada uno con su link de Google. En <b>Local o sucursal</b> pon cómo lo identificas (ej. Av. Universidad). Usa «Duplicar para otro local» para no subir el logo otra vez.</p>
     </div>
     <div class="ayuda-bloque">
       <h3>${icono('estrella')} URL de Google</h3>
@@ -403,7 +411,7 @@ function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba, stats:
       <td>${q.estado === 'pendiente' ? '<span class="pill">Pendiente</span>' : '<span class="pill ok">Atendida</span>'}</td>
       <td><a href="/panel/quejas/${q.id}">Ver</a></td></tr>`;
   }).join('');
-  return layout(req, n.nombre, `
+  return layout(req, nombreCompleto(n), `
 ${prueba ? `<div class="${prueba.ok ? 'exito' : 'error'}">${esc(prueba.msg)}</div>` : ''}
 ${!smtpListo ? `<div class="error"><b>Los correos de quejas no se están enviando.</b> Falta configurar el correo en el archivo <code>.env</code> o en las variables del servidor
   (RESEND_API_KEY, o SMTP_HOST, SMTP_USER y SMTP_PASS) y reiniciar. Mientras tanto, las quejas sí se guardan aquí en la bandeja.</div>` : ''}
@@ -416,8 +424,12 @@ ${(() => {
 ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia tu link y empieza a compartirlo por correo, WhatsApp o con el código QR.</div>' : ''}
 <div class="titulo-fila">
   <div class="con-logo"><span class="logo-p grande">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
-    <div><p class="ceja">${n.tipo_encuesta === 'restaurante' ? 'Encuesta de restaurante' : 'Formulario sencillo'}</p><h1>${esc(n.nombre)}</h1></div></div>
-  <a class="secundario" href="/panel/negocios/${n.id}/editar">Editar negocio</a>
+    <div><p class="ceja">${n.tipo_encuesta === 'restaurante' ? 'Encuesta de restaurante' : 'Formulario sencillo'}</p><h1>${esc(n.nombre)}</h1>
+    ${n.local ? `<span class="local-pill grande">${icono('ubicacion')} ${esc(n.local)}</span>` : ''}</div></div>
+  <div class="botones-fila">
+    <form method="post" action="/panel/negocios/${n.id}/duplicar">${csrf(req)}<button class="secundario" title="Crea otro negocio con el mismo logo, colores y encuesta">Duplicar para otro local</button></form>
+    <a class="secundario" href="/panel/negocios/${n.id}/editar">Editar negocio</a>
+  </div>
 </div>
 
 <section class="tarjeta link-caja">
@@ -466,7 +478,7 @@ function queja(req, n, q, aviso) {
   const wa = tel ? `https://wa.me/${tel.length === 10 ? '52' + tel : tel}` : '';
   return layout(req, `Queja de ${q.nombre || q.correo || q.telefono || 'un cliente'}`, `
 <section class="medio">
-  <a class="volver" href="/panel/negocios/${n.id}">← ${esc(n.nombre)}</a>
+  <a class="volver" href="/panel/negocios/${n.id}">← ${esc(nombreCompleto(n))}</a>
   <div class="titulo-fila">
     <div><p class="ceja">${fecha(q.creada_en)} · <span class="est">${estrellasTexto(q.estrellas)}</span></p>
       <h1>${esc(q.nombre || q.correo || q.telefono || 'Cliente')}${q.urgente ? ' <span class="urgente">URGENTE</span>' : ''}</h1></div>
@@ -659,7 +671,7 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
   ${negocios.length ? `<div class="lista-negocios-admin">${negocios.map((x) => `
     <div class="negocio-admin">
       <span class="logo-p">${x.logo ? `<img src="/uploads/${esc(x.logo)}" alt="">` : '★'}</span>
-      <span><b>${esc(x.nombre)}</b><a href="${esc(urlNegocio(x))}" target="_blank" rel="noopener">${esc(urlNegocio(x).replace(/^https?:\/\//, ''))}</a></span>
+      <span><b>${esc(nombreCompleto(x))}</b><a href="${esc(urlNegocio(x))}" target="_blank" rel="noopener">${esc(urlNegocio(x).replace(/^https?:\/\//, ''))}</a></span>
       <span class="dato"><b>${x.calificaciones}</b><small>calificaciones</small></span>
       <span class="dato">${promedioColor(x.promedio, '★')}<small>promedio</small></span>
       <span class="dato"><b class="${x.pendientes ? 'rojo' : ''}">${x.pendientes}</b><small>quejas pendientes</small></span>

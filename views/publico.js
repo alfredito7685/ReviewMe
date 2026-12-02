@@ -36,7 +36,7 @@ function bloqueContacto(v, campos, campoTel) {
 }
 
 function pagina(n, titulo, cuerpo, scripts) {
-  return documento({ titulo: `${titulo} · ${n.nombre}`, css: 'embudo.css', bodyAttrs: marca(n), cuerpo, scripts });
+  return documento({ titulo: `${titulo} · ${n.nombre}${n.local ? ` · ${n.local}` : ''}`, css: 'embudo.css', bodyAttrs: marca(n), cuerpo, scripts });
 }
 
 // ---------- Página 4: calificar con estrellas ----------
@@ -48,6 +48,7 @@ function estrellas(n, { error } = {}) {
   <div class="marco${n.banner ? ' con-banner' : ''}">
     ${n.banner ? `<div class="portada"><img src="/uploads/${esc(n.banner)}" alt=""></div>` : ''}
     ${logoImg(n)}
+    ${n.local ? `<p class="local-encuesta">${esc(n.local)}</p>` : ''}
     <p class="saludo">¡Gracias por tu preferencia!</p>
     <h1>¿Cómo fue tu experiencia?</h1>
     <form class="caja" method="post" action="/r/${esc(n.slug)}">
@@ -115,7 +116,7 @@ function restaurante(n, { token, valores: b = {}, errores = [], campos = {} }) {
   return pagina(n, 'Cuéntanos qué pasó', `
 <main class="embudo angosto">
   <form class="hoja encuesta formulario" method="post" action="/r/${esc(n.slug)}/opinion" enctype="multipart/form-data" novalidate>
-    <header class="cabeza">${logoImg(n, 'logo-mini')}<b>${esc(n.nombre)}</b></header>
+    <header class="cabeza">${logoImg(n, 'logo-mini')}<b>${esc(n.nombre)}${n.local ? `<small class="local">${esc(n.local)}</small>` : ''}</b></header>
     <h1>Cuéntanos qué pasó</h1>
     <p class="sub">Lamentamos que tu visita no fuera la mejor. Toma menos de un minuto y le llega directo al gerente.</p>
     ${resumenErrores(errores)}

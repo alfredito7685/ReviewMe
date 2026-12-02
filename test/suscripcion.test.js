@@ -486,3 +486,35 @@ test('contador de visitas: cuenta por QR/NFC/link, no cuenta recargas y aparece 
   assert.match(ficha, /Entraron \(30 días\)/);
   assert.match(ficha, /\?o=nfc/); // link para grabar en las tarjetas NFC
 });
+
+test('varios locales: duplicar copia la marca, pide local y respeta el límite del plan', async () => {
+  fijar(30);
+  const n = db.negocioPorSlug(slug);
+  db.cambiarPlan(cliente, 'basico');
+  let csrf = await csrfDe(dueno, '/panel');
+  let r = await dueno.form(`/panel/negocios/${n.id}/duplicar`, { _csrf: csrf });
+  assert.strictEqual(r.status, 400);
+  assert.match(await r.text(), /Tu plan ya no permite más negocios/);
+  db.cambiarPlan(cliente, 'profesional');
+  csrf = await csrfDe(dueno, '/panel');
+  r = await dueno.form(`/panel/negocios/${n.id}/duplicar`, { _csrf: csrf });
+  assert.strictEqual(r.status, 303);
+  const id = Number(r.headers.get('location').match(/negocios\/(\d+)\/editar/)[1]);
+  const copia = db.negocioPorId(id);
+  assert.strictEqual(copia.nombre, n.nombre);
+  assert.strictEqual(copia.local, 'Nuevo local');
+  assert.strictEqual(copia.google_url, n.google_url);
+  assert.notStrictEqual(copia.slug, n.slug);
+  const form = await (await dueno(`/panel/negocios/${id}/editar?duplicado=1`)).text();
+  assert.match(form, /Listo, se creó una copia/);
+  assert.match(form, /name="local"[^>]*value="Nuevo local"/);
+  // Al guardar el local real, el link de la copia (sin uso todavía) toma ese nombre
+  csrf = await csrfDe(dueno, `/panel/negocios/${id}/editar`);
+  r = await dueno.form(`/panel/negocios/${id}`, { _csrf: csrf, nombre: copia.nombre, local: 'Av. Universidad', google_url: 'https://g.page/r/OTRO/review', tipo_encuesta: copia.tipo_encuesta });
+  assert.strictEqual(r.status, 303);
+  const editada = db.negocioPorId(id);
+  assert.match(editada.slug, /av-universidad$/);
+  assert.match(await (await dueno('/panel')).text(), /Av\. Universidad/);
+  assert.match(await (await fetch(`${base}/r/${editada.slug}`)).text(), /class="local-encuesta">Av\. Universidad</);
+  db.cambiarPlan(cliente, 'basico');
+});
