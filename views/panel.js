@@ -1,4 +1,4 @@
-const { esc, fecha, estrellasTexto, documento, isotipo } = require('./comun');
+const { esc, fecha, estrellasTexto, documento, isotipo, logo3d } = require('./comun');
 const { resumenTexto } = require('../lib/encuesta');
 const config = require('../config');
 const { smtpListo } = require('../mailer');
@@ -48,7 +48,7 @@ function layout(req, titulo, cuerpo, scripts = []) {
     : ruta.startsWith('/panel') ? 'negocios' : ruta.startsWith('/entrar') ? 'entrar' : ruta.startsWith('/registro') ? 'registro' : '';
   const inicial = esc(String(u?.nombre || u?.email || '?').trim().charAt(0).toUpperCase());
   const botonTema = (extra = '') => `<button type="button" class="boton-tema${extra}" data-tema-boton aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro"><span class="ico-luna">${icono('luna')}</span><span class="ico-sol">${icono('sol')}</span></button>`;
-  const marca = (href) => `<a class="marca" href="${href}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span><span class="marca-texto">ReviewMe<small>by StarTap</small></span></a>`;
+  const marca = (href) => `<a class="marca" href="${href}">${logo3d(38)}<span class="marca-texto">ReviewMe<small>by StarTap</small></span></a>`;
 
   if (!u) {
     // Sin sesión (entrar, registro, portada): barra sencilla arriba
@@ -75,7 +75,7 @@ function layout(req, titulo, cuerpo, scripts = []) {
   return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
 <div class="app">
   <nav class="lateral" aria-label="Menú principal">
-    <a class="logo-app" href="${u.superadmin ? '/admin' : '/panel'}" aria-label="ReviewMe by StarTap">${isotipo({ tam: 24, c: '#FFFFFF' })}</a>
+    <a class="logo-app" href="${u.superadmin ? '/admin' : '/panel'}" aria-label="ReviewMe by StarTap">${logo3d(48)}</a>
     ${items}
     ${item('cuenta', '/panel/cuenta', icono('cuenta'), 'Mi cuenta')}
     <span class="separador" aria-hidden="true"></span>
@@ -871,7 +871,7 @@ function portada(req) {
   return layout(req, 'ReviewMe', `
 <section class="portada-3d">
   <div class="portada-texto">
-    <p class="ceja-pill"><span class="isotipo">${isotipo({ tam: 16, c: '#FFFFFF' })}</span> ReviewMe <b>by StarTap</b></p>
+    <p class="ceja-pill">${logo3d(30)} ReviewMe <b>by StarTap</b></p>
     <h1>Más reseñas de <span class="degradado">5 estrellas</span> en Google.</h1>
     <p class="portada-sub">Tus clientes escanean el QR o acercan su celular a la tarjeta NFC y califican en segundos. Los felices van directo a Google; las quejas te llegan a ti, en privado.</p>
     <div class="portada-botones">
@@ -891,7 +891,7 @@ function portada(req) {
       <div class="telefono">
         <div class="telefono-pantalla">
           <span class="isla"></span>
-          <span class="tel-logo">${isotipo({ tam: 26, c: '#FFFFFF' })}</span>
+          <span class="tel-logo">${logo3d(64)}</span>
           <b>¿Cómo te atendimos?</b>
           <span class="tel-estrellas">${estrella.repeat(5)}</span>
           <span class="tel-boton">Calificar</span>
@@ -900,7 +900,7 @@ function portada(req) {
       </div>
       <div class="flotante f-google"><span class="f-ico verde">${estrella}</span><span><b>5★ → Google</b><small>Reseña publicada</small></span></div>
       <div class="flotante f-queja"><span class="f-ico rojo">${icono('correo')}</span><span><b>2★ → Tu correo</b><small>Queja privada</small></span></div>
-      <div class="flotante f-qr"><span class="qr-3d">${isotipo({ tam: 58, c: '#111827' })}</span></div>
+      <div class="flotante f-qr">${logo3d(96)}</div>
       <div class="flotante f-prom"><b>4.7</b><span class="mini-estrellas">${estrella.repeat(5)}</span><small>Promedio</small></div>
       <span class="chispa c1"></span><span class="chispa c2"></span><span class="chispa c3"></span>
     </div>

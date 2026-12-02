@@ -47,4 +47,6 @@ ${scripts.map((s) => `<script src="/${s}?v=${VERSION}" defer></script>`).join(''
 </html>`;
 }
 
-module.exports = { esc, fecha, estrellasTexto, documento, isotipo };
+const { logo3d } = require('../lib/logo3d');
+
+module.exports = { esc, fecha, estrellasTexto, documento, isotipo, logo3d };

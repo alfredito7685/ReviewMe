@@ -47,7 +47,9 @@ a { color: var(--enlace); }
 /* Estructura con sesión: menú lateral flotante + área de contenido */
 .app { display: flex; gap: 20px; align-items: flex-start; max-width: 1380px; margin: 0 auto; padding: 20px max(2vw, 16px) 48px; }
 .lateral { position: sticky; top: 20px; z-index: 30; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 10px; border-radius: 999px; }
-.logo-app { width: 44px; height: 44px; border-radius: 14px; background: #4338ca; display: grid; place-items: center; margin-bottom: 6px; box-shadow: 0 8px 20px -8px rgba(67, 56, 202, .9); }
+.logo-app { width: 48px; height: 48px; display: grid; place-items: center; margin-bottom: 6px; transition: transform .2s; }
+.logo-app:hover { transform: scale(1.06) rotate(-3deg); }
+.logo3d { display: block; flex-shrink: 0; filter: drop-shadow(0 8px 14px rgba(25, 16, 110, .45)); }
 .lateral .menu-item { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--suave); background: none;
   text-decoration: none; cursor: pointer; font: inherit; transition: background .15s, color .15s; }
 .lateral .menu-item:hover { color: var(--tinta); background: var(--pista); }
@@ -519,7 +521,7 @@ label.check small { color: var(--suave); opacity: .8; }
 .degradado { background: linear-gradient(90deg, #fbbf24, #f59e0b 40%, #a5b4fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ceja-pill { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 6px 14px 6px 6px; border-radius: 999px; border: 1px solid var(--linea); background: var(--superficie);
   -webkit-backdrop-filter: var(--vidrio); backdrop-filter: var(--vidrio); font-weight: 700; font-size: 14px; }
-.ceja-pill .isotipo { width: 28px; height: 28px; border-radius: 9px; }
+.ceja-pill .logo3d { filter: none; }
 .ceja-pill b { font-weight: 600; color: var(--suave); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
 .portada-sub { font-size: clamp(16px, 1.6vw, 19px); color: var(--suave); max-width: 520px; margin: 0 0 26px; }
 .portada-botones { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -540,7 +542,7 @@ label.check small { color: var(--suave); opacity: .8; }
 .telefono-pantalla { height: 100%; border-radius: 36px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; color: #fff;
   background: radial-gradient(120% 80% at 50% 0%, #4338ca, #1e1b4b 60%, #0b0b1a); overflow: hidden; position: relative; }
 .isla { position: absolute; top: 14px; width: 86px; height: 24px; border-radius: 12px; background: #05050b; }
-.tel-logo { width: 54px; height: 54px; border-radius: 16px; background: rgba(255, 255, 255, .14); display: grid; place-items: center; }
+.tel-logo { display: grid; place-items: center; }
 .telefono-pantalla b { font: 700 21px/1.2 "Space Grotesk", Inter, sans-serif; }
 .tel-estrellas { display: flex; gap: 6px; }
 .tel-estrellas svg, .mini-estrellas svg, .f-ico svg { width: 30px; height: 30px; fill: #fbbf24; filter: drop-shadow(0 4px 10px rgba(251, 191, 36, .55)); }
@@ -559,7 +561,8 @@ label.check small { color: var(--suave); opacity: .8; }
 .f-ico.rojo .ico { width: 20px; height: 20px; }
 .f-google { top: 70px; right: -150px; transform: translateZ(110px); animation: flotar 6s ease-in-out infinite .6s; }
 .f-queja { bottom: 120px; left: -120px; transform: translateZ(80px); animation: flotar 6.5s ease-in-out infinite 1.2s; }
-.f-qr { top: -36px; left: -70px; padding: 12px; border-radius: 22px; transform: translateZ(150px) rotate(-8deg); background: #fff; border-color: #fff; animation: flotar 8s ease-in-out infinite; }
+.f-qr { top: -46px; left: -80px; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transform: translateZ(150px) rotate(-10deg); animation: flotar 8s ease-in-out infinite; }
+.f-qr .logo3d { filter: drop-shadow(0 24px 30px rgba(10, 6, 60, .6)); }
 .qr-3d { display: grid; place-items: center; }
 .f-prom { bottom: -30px; right: -60px; flex-direction: column; gap: 2px; align-items: flex-start; transform: translateZ(60px); padding: 14px 18px; }
 .f-prom b { font: 800 30px/1 "Space Grotesk", Inter, sans-serif; color: hsl(128 70% 60%); }
