@@ -867,13 +867,44 @@ ${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
 }
 
 function portada(req) {
+  const estrella = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z"/></svg>';
   return layout(req, 'ReviewMe', `
-<section class="angosto centro portada">
-  <span class="isotipo grande">${isotipo({ tam: 38, c: '#FFFFFF' })}</span>
-  <h1>ReviewMe</h1>
-  <p class="por">by StarTap</p>
-  <p class="nota">Más reseñas de 5 estrellas en Google. Y las quejas, directo a tu correo.</p>
-  <a class="primario" href="/entrar">Entrar al panel</a>
+<section class="portada-3d">
+  <div class="portada-texto">
+    <p class="ceja-pill"><span class="isotipo">${isotipo({ tam: 16, c: '#FFFFFF' })}</span> ReviewMe <b>by StarTap</b></p>
+    <h1>Más reseñas de <span class="degradado">5 estrellas</span> en Google.</h1>
+    <p class="portada-sub">Tus clientes escanean el QR o acercan su celular a la tarjeta NFC y califican en segundos. Los felices van directo a Google; las quejas te llegan a ti, en privado.</p>
+    <div class="portada-botones">
+      <a class="primario grande" href="/entrar">Entrar al panel</a>
+      ${config.registroAbierto ? '<a class="secundario grande" href="/registro">Crear cuenta</a>' : ''}
+    </div>
+    <ul class="portada-puntos">
+      <li>${icono('qr')} QR y tarjetas NFC</li>
+      <li>${icono('correo')} Quejas a tu correo</li>
+      <li>${icono('estrella')} Estadísticas en vivo</li>
+    </ul>
+  </div>
+
+  <div class="escena" data-escena3d aria-hidden="true">
+    <div class="escena-mundo">
+      <div class="aro"></div>
+      <div class="telefono">
+        <div class="telefono-pantalla">
+          <span class="isla"></span>
+          <span class="tel-logo">${isotipo({ tam: 26, c: '#FFFFFF' })}</span>
+          <b>¿Cómo te atendimos?</b>
+          <span class="tel-estrellas">${estrella.repeat(5)}</span>
+          <span class="tel-boton">Calificar</span>
+          <span class="tel-nota">Toca una estrella</span>
+        </div>
+      </div>
+      <div class="flotante f-google"><span class="f-ico verde">${estrella}</span><span><b>5★ → Google</b><small>Reseña publicada</small></span></div>
+      <div class="flotante f-queja"><span class="f-ico rojo">${icono('correo')}</span><span><b>2★ → Tu correo</b><small>Queja privada</small></span></div>
+      <div class="flotante f-qr"><span class="qr-3d">${isotipo({ tam: 58, c: '#111827' })}</span></div>
+      <div class="flotante f-prom"><b>4.7</b><span class="mini-estrellas">${estrella.repeat(5)}</span><small>Promedio</small></div>
+      <span class="chispa c1"></span><span class="chispa c2"></span><span class="chispa c3"></span>
+    </div>
+  </div>
 </section>`);
 }
 

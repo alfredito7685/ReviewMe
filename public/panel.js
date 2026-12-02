@@ -89,6 +89,18 @@
     );
   }
 
+  // ---------- Portada 3D: la escena se inclina un poco siguiendo el mouse ----------
+  if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    document.addEventListener('pointermove', (e) => {
+      const m = document.querySelector('[data-escena3d] .escena-mundo');
+      if (!m || e.pointerType === 'touch') return;
+      const x = e.clientX / innerWidth - 0.5;
+      const y = e.clientY / innerHeight - 0.5;
+      m.style.setProperty('--ry', `${(-18 + x * 22).toFixed(1)}deg`);
+      m.style.setProperty('--rx', `${(8 - y * 14).toFixed(1)}deg`);
+    }, { passive: true });
+  }
+
   // ---------- Modo claro / oscuro ----------
   // Sin elección guardada se usa el del sistema (celular/computadora). El botón guarda la elección en este navegador.
   const sistemaOscuro = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
