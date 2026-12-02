@@ -1,24 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<defs>
-  <linearGradient id="fof" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c74ff"/><stop offset=".45" stop-color="#4f46e5"/><stop offset="1" stop-color="#2b1f94"/></linearGradient>
-  <radialGradient id="brf" cx=".28" cy=".12" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></radialGradient>
-  <linearGradient id="bof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
-  <linearGradient id="blf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9dcff"/></linearGradient>
-  <linearGradient id="azf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2fc9"/><stop offset="1" stop-color="#5b52f0"/></linearGradient>
-  <linearGradient id="orf" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#ffe58a"/><stop offset=".45" stop-color="#fbb424"/><stop offset="1" stop-color="#e07b06"/></linearGradient>
-  <filter id="shf" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.4" flood-color="#160f5c" flood-opacity=".55"/></filter>
-  <filter id="esf" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#5a2a00" flood-opacity=".55"/><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#fbbf24" flood-opacity=".45"/></filter>
-  <clipPath id="clf"><rect x="4" y="4" width="112" height="112" rx="27"/></clipPath>
-</defs>
-<rect x="4" y="6" width="112" height="112" rx="27" fill="#14104a" opacity=".55"/>
-<rect x="4" y="4" width="112" height="112" rx="27" fill="url(#fof)"/>
-<g clip-path="url(#clf)"><ellipse cx="38" cy="10" rx="80" ry="46" fill="url(#brf)"/></g>
-<rect x="5" y="5" width="110" height="110" rx="26" fill="none" stroke="url(#bof)" stroke-width="2"/>
-<g filter="url(#shf)"><rect x="17" y="17" width="27" height="27" rx="8" fill="url(#blf)"/><rect x="23.5" y="23.5" width="14" height="14" rx="4.5" fill="url(#azf)"/><rect x="26.5" y="26.5" width="8" height="8" rx="2.6" fill="url(#blf)"/></g><g filter="url(#shf)"><rect x="76" y="17" width="27" height="27" rx="8" fill="url(#blf)"/><rect x="82.5" y="23.5" width="14" height="14" rx="4.5" fill="url(#azf)"/><rect x="85.5" y="26.5" width="8" height="8" rx="2.6" fill="url(#blf)"/></g><g filter="url(#shf)"><rect x="17" y="76" width="27" height="27" rx="8" fill="url(#blf)"/><rect x="23.5" y="82.5" width="14" height="14" rx="4.5" fill="url(#azf)"/><rect x="26.5" y="85.5" width="8" height="8" rx="2.6" fill="url(#blf)"/></g>
-<rect x="54" y="18" width="8" height="8" rx="2.4" fill="url(#blf)" filter="url(#shf)"/><rect x="54" y="31" width="8" height="8" rx="2.4" fill="url(#blf)" filter="url(#shf)"/><rect x="18" y="54" width="8" height="8" rx="2.4" fill="url(#blf)" filter="url(#shf)"/><rect x="31" y="54" width="8" height="8" rx="2.4" fill="url(#blf)" filter="url(#shf)"/><rect x="44" y="54" width="8" height="8" rx="2.4" fill="url(#blf)" filter="url(#shf)"/>
-<g filter="url(#esf)">
-  <polygon points="79.00,52.00 86.35,68.89 104.68,70.66 90.89,82.86 94.87,100.84 79.00,91.50 63.13,100.84 67.11,82.86 53.32,70.66 71.65,68.89" fill="url(#orf)" stroke="#c96a04" stroke-width="1.2" stroke-linejoin="round"/>
-  <polygon points="79.00,79.00 79.00,52.00 86.35,68.89" fill="#fff6c8" opacity="0.33"/><polygon points="79.00,79.00 86.35,68.89 104.68,70.66" fill="#9a4a00" opacity="0.10"/><polygon points="79.00,79.00 104.68,70.66 90.89,82.86" fill="#9a4a00" opacity="0.26"/><polygon points="79.00,79.00 90.89,82.86 94.87,100.84" fill="#9a4a00" opacity="0.45"/><polygon points="79.00,79.00 94.87,100.84 79.00,91.50" fill="#9a4a00" opacity="0.43"/><polygon points="79.00,79.00 79.00,91.50 63.13,100.84" fill="#9a4a00" opacity="0.18"/><polygon points="79.00,79.00 63.13,100.84 67.11,82.86" fill="#9a4a00" opacity="0.01"/><polygon points="79.00,79.00 67.11,82.86 53.32,70.66" fill="#fff6c8" opacity="0.41"/><polygon points="79.00,79.00 53.32,70.66 71.65,68.89" fill="#fff6c8" opacity="0.52"/><polygon points="79.00,79.00 71.65,68.89 79.00,52.00" fill="#fff6c8" opacity="0.47"/>
-  <polygon points="79.00,52.00 86.35,68.89 104.68,70.66 90.89,82.86 94.87,100.84 79.00,91.50 63.13,100.84 67.11,82.86 53.32,70.66 71.65,68.89" fill="none" stroke="#fff3c4" stroke-opacity=".7" stroke-width=".8" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><clipPath id="clf"><rect x="4" y="4" width="112" height="112" rx="27"/></clipPath>
+<filter id="bbf" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>
+<radialGradient id="hlf"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="bdf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".5" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".4"/></linearGradient>
+<filter id="shf" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dy="1.5" stdDeviation="1.5" flood-color="#000" flood-opacity=".35"/></filter>
+<radialGradient id="haf"><stop offset=".55" stop-color="#fbbf24" stop-opacity=".38"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient>
+<linearGradient id="arf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".5" stop-color="#fde68a" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity=".7"/></linearGradient>
+<linearGradient id="crf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset=".55" stop-color="#f7a81b" stop-opacity=".92"/><stop offset="1" stop-color="#c2410c"/></linearGradient>
+<radialGradient id="nuf" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fffbe8"/><stop offset=".6" stop-color="#ffd25e"/><stop offset="1" stop-color="#f59e0b"/></radialGradient>
+<linearGradient id="rimf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#ffe08a" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
+<clipPath id="cef"><polygon points="79.0,52.0 86.3,68.9 104.7,70.7 90.9,82.9 94.9,100.8 79.0,91.5 63.1,100.8 67.1,82.9 53.3,70.7 71.7,68.9"/></clipPath>
+<filter id="svf"><feGaussianBlur stdDeviation="2"/></filter>
+<filter id="halof" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow stdDeviation="7" flood-color="#fbbf24" flood-opacity=".8"/><feDropShadow dy="3" stdDeviation="2" flood-color="#5a2a00" flood-opacity=".5"/></filter></defs><g clip-path="url(#clf)"><rect x="4" y="4" width="112" height="112" fill="#0d0b25"/>
+<circle cx="28" cy="30" r="40" fill="#5b4dff" filter="url(#bbf)"/><circle cx="96" cy="96" r="36" fill="#c026d3" filter="url(#bbf)"/><circle cx="100" cy="22" r="22" fill="#06b6d4" opacity=".7" filter="url(#bbf)"/>
+<rect x="4" y="4" width="112" height="112" fill="#fff" opacity=".08"/>
+<ellipse cx="40" cy="8" rx="70" ry="34" fill="url(#hlf)"/></g>
+<rect x="4.7" y="4.7" width="110.6" height="110.6" rx="26.5" fill="none" stroke="url(#bdf)" stroke-width="1.4"/>
+<g opacity=".95" filter="url(#shf)"><rect x="17" y="17" width="27" height="27" rx="8" fill="#ffffff" /><rect x="23.5" y="23.5" width="14" height="14" rx="4.5" fill="rgba(70,60,200,.55)"/><rect x="26.5" y="26.5" width="8" height="8" rx="2.6" fill="#ffffff"/><rect x="76" y="17" width="27" height="27" rx="8" fill="#ffffff" /><rect x="82.5" y="23.5" width="14" height="14" rx="4.5" fill="rgba(70,60,200,.55)"/><rect x="85.5" y="26.5" width="8" height="8" rx="2.6" fill="#ffffff"/><rect x="17" y="76" width="27" height="27" rx="8" fill="#ffffff" /><rect x="23.5" y="82.5" width="14" height="14" rx="4.5" fill="rgba(70,60,200,.55)"/><rect x="26.5" y="85.5" width="8" height="8" rx="2.6" fill="#ffffff"/><rect x="54" y="18" width="8" height="8" rx="2.4" fill="#ffffff" /><rect x="54" y="31" width="8" height="8" rx="2.4" fill="#ffffff" /><rect x="18" y="54" width="8" height="8" rx="2.4" fill="#ffffff" /><rect x="31" y="54" width="8" height="8" rx="2.4" fill="#ffffff" /><rect x="44" y="54" width="8" height="8" rx="2.4" fill="#ffffff" /></g>
+<circle cx="79" cy="80" r="32" fill="url(#haf)"/>
+<circle cx="79" cy="80" r="30.5" fill="none" stroke="url(#arf)" stroke-width="1.4" opacity=".9"/>
+<g filter="url(#halof)">
+ <polygon points="79.0,52.0 86.3,68.9 104.7,70.7 90.9,82.9 94.9,100.8 79.0,91.5 63.1,100.8 67.1,82.9 53.3,70.7 71.7,68.9" fill="url(#crf)" stroke="url(#rimf)" stroke-width="2" stroke-linejoin="round"/>
+ <g clip-path="url(#cef)">
+  <polygon points="79.0,61.2 83.8,72.3 95.9,73.5 86.8,81.5 89.5,93.4 79.0,87.2 68.5,93.4 71.2,81.5 62.1,73.5 74.2,72.3" fill="url(#nuf)"/>
+  <polygon points="79.0,79.0 79.0,52.0 86.3,68.9" fill="#fff8dc" opacity="0.21"/><polygon points="79.0,79.0 86.3,68.9 104.7,70.7" fill="#7a3500" opacity="0.08"/><polygon points="79.0,79.0 104.7,70.7 90.9,82.9" fill="#7a3500" opacity="0.20"/><polygon points="79.0,79.0 90.9,82.9 94.9,100.8" fill="#7a3500" opacity="0.35"/><polygon points="79.0,79.0 94.9,100.8 79.0,91.5" fill="#7a3500" opacity="0.33"/><polygon points="79.0,79.0 79.0,91.5 63.1,100.8" fill="#7a3500" opacity="0.14"/><polygon points="79.0,79.0 63.1,100.8 67.1,82.9" fill="#7a3500" opacity="0.01"/><polygon points="79.0,79.0 67.1,82.9 53.3,70.7" fill="#fff8dc" opacity="0.26"/><polygon points="79.0,79.0 53.3,70.7 71.7,68.9" fill="#fff8dc" opacity="0.33"/><polygon points="79.0,79.0 71.7,68.9 79.0,52.0" fill="#fff8dc" opacity="0.30"/>
+  <rect x="50" y="40" width="10" height="60" fill="#fff" opacity=".35" transform="rotate(35 79 79)" filter="url(#svf)"/>
+  <rect x="62" y="40" width="4" height="60" fill="#fff" opacity=".45" transform="rotate(35 79 79)"/>
+ </g>
+ <polygon points="79.0,61.2 83.8,72.3 95.9,73.5 86.8,81.5 89.5,93.4 79.0,87.2 68.5,93.4 71.2,81.5 62.1,73.5 74.2,72.3" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".8" stroke-linejoin="round"/>
 </g>
-</svg>
+<path d="M106 49.2 Q106 55 111.8 55 Q106 55 106 60.8 Q106 55 100.2 55 Q106 55 106 49.2Z" fill="#fff" opacity="1"/><path d="M53 95.4 Q53 99 56.6 99 Q53 99 53 102.6 Q53 99 49.4 99 Q53 99 53 95.4Z" fill="#fff" opacity="0.95"/><path d="M97 102.4 Q97 105 99.6 105 Q97 105 97 107.6 Q97 105 94.4 105 Q97 105 97 102.4Z" fill="#fff" opacity="0.85"/><path d="M61 57.7 Q61 60 63.3 60 Q61 60 61 62.3 Q61 60 58.7 60 Q61 60 61 57.7Z" fill="#fff" opacity="0.75"/></svg>
