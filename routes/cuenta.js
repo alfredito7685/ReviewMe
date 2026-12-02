@@ -96,7 +96,7 @@ function clienteDe(req) {
   return u && !esCuentaAdmin(u) ? u : null;
 }
 
-router.get('/admin', ...soloAdmin, (req, res) => res.send(views.adminClientes(req, clientes())));
+router.get('/admin', ...soloAdmin, (req, res) => res.send(views.adminClientes(req, clientes(), { stats: db.estadisticas() })));
 
 router.get('/admin/nueva', ...soloAdmin, (req, res) => res.send(views.adminNueva(req, { fechas: fechasIniciales() })));
 
@@ -280,7 +280,7 @@ router.post('/admin/usuarios/:id/eliminar', ...soloAdmin, verificarCsrf, async (
   const archivos = db.borrarUsuario(u.id);
   archivos.forEach((f) => borrarArchivo(f.nombre, f.privado));
   const aviso = await avisarCliente(req, u, 'eliminada');
-  res.send(views.adminClientes(req, clientes(), { ok: `Se eliminó la cuenta de ${u.nombre} (${u.email}) con todos sus datos.${aviso}` }));
+  res.send(views.adminClientes(req, clientes(), { stats: db.estadisticas(), ok: `Se eliminó la cuenta de ${u.nombre} (${u.email}) con todos sus datos.${aviso}` }));
 });
 
 router.post('/admin/usuarios/:id/plan', ...soloAdmin, verificarCsrf, (req, res) => {

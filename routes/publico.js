@@ -29,7 +29,17 @@ function cargarNegocio(req, res, next) {
 router.get('/privacidad', (req, res) => res.send(views.privacidad()));
 
 // Paso 1: tocar las estrellas
-router.get('/r/:slug', cargarNegocio, (req, res) => res.send(views.estrellas(req.negocio)));
+router.get('/r/:slug', cargarNegocio, (req, res) => {
+  // Contar la visita (QR, tarjeta NFC o link); una por persona cada 30 minutos para no inflar con recargas
+  const n = req.negocio;
+  const galleta = `rm_v${n.id}`;
+  if (!String(req.headers.cookie || '').includes(`${galleta}=1`) && !/bot|crawl|spider|preview|facebookexternalhit|whatsapp/i.test(req.get('user-agent') || '')) {
+    const o = String(req.query.o || '').toLowerCase();
+    try { db.registrarVisita(n.id, o === 'qr' || o === 'nfc' ? o : 'link'); } catch { /* el contador nunca debe tumbar la encuesta */ }
+    res.cookie(galleta, '1', { maxAge: 30 * 60e3, httpOnly: true, sameSite: 'lax', secure: req.secure });
+  }
+  res.send(views.estrellas(n));
+});
 
 router.post('/r/:slug', limite('calificar', 60, 10 * 60e3), cargarNegocio, (req, res) => {
   const n = req.negocio;

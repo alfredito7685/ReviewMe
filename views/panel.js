@@ -24,6 +24,10 @@ const ICONOS = {
   entrar: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m11 7 5 5-5 5"/><path d="M16 12H4"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
   luna: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"/>',
+  cuenta: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/>',
+  qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M17 20h3v-3"/>',
+  nfc: '<path d="M7 7a7 7 0 0 1 0 10M10.5 9a4 4 0 0 1 0 6M14 5a11 11 0 0 1 0 14"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
 };
 const icono = (n) => `<svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
 
@@ -42,31 +46,51 @@ function layout(req, titulo, cuerpo, scripts = []) {
   const ruta = String(req?.originalUrl || req?.path || '').split('?')[0];
   const seccion = ruta.includes('/soporte') ? 'soporte' : ruta.startsWith('/admin/nueva') || ruta.startsWith('/admin/usuarios') && req?.method === 'POST' && !/\/admin\/usuarios\/\d/.test(ruta) ? 'nueva' : ruta.startsWith('/admin') ? 'cuentas' : ruta.startsWith('/panel/cuenta') ? 'cuenta'
     : ruta.startsWith('/panel') ? 'negocios' : ruta.startsWith('/entrar') ? 'entrar' : ruta.startsWith('/registro') ? 'registro' : '';
-  const item = (clave, href, contenido, clase = 'menu-item') =>
-    `<a class="${clase}${seccion === clave ? ' activo' : ''}" href="${href}"${seccion === clave ? ' aria-current="page"' : ''}>${contenido}</a>`;
   const inicial = esc(String(u?.nombre || u?.email || '?').trim().charAt(0).toUpperCase());
-  const menu = u ? `
-  <nav class="menu" aria-label="Menú principal">
-    ${u.superadmin
-    ? `${item('cuentas', '/admin', `${icono('cuentas')}<span class="etq">Clientes</span>`)}${item('nueva', '/admin/nueva', `${icono('nueva')}<span class="etq">Nueva cuenta</span>`)}`
-    : item('negocios', '/panel', `${icono('negocios')}<span class="etq">Mis negocios</span>`)}
-    ${u.superadmin ? item('soporte', '/admin/soporte', `${icono('soporte')}<span class="etq">Soporte</span>${soporteNuevos() ? `<span class="burbuja" aria-label="${soporteNuevos()} sin responder">${soporteNuevos()}</span>` : ''}`)
-      : item('soporte', '/panel/soporte', `${icono('soporte')}<span class="etq">Soporte</span>`)}
-    ${item('cuenta', '/panel/cuenta', `<span class="avatar" aria-hidden="true">${inicial}</span><span class="etq">Mi cuenta</span>`)}
+  const botonTema = (extra = '') => `<button type="button" class="boton-tema${extra}" data-tema-boton aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro"><span class="ico-luna">${icono('luna')}</span><span class="ico-sol">${icono('sol')}</span></button>`;
+  const marca = (href) => `<a class="marca" href="${href}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span><span class="marca-texto">ReviewMe<small>by StarTap</small></span></a>`;
+
+  if (!u) {
+    // Sin sesión (entrar, registro, portada): barra sencilla arriba
+    return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
+<header class="barra-sup publica">
+  ${marca('/')}
+  <nav class="menu-publico" aria-label="Menú principal">
+    <a class="menu-item${seccion === 'entrar' ? ' activo' : ''}" href="/entrar"${seccion === 'entrar' ? ' aria-current="page"' : ''}>${icono('entrar')}<span>Entrar</span></a>
+    ${config.registroAbierto ? '<a class="menu-cta" href="/registro">Crear cuenta</a>' : ''}
+    ${botonTema()}
   </nav>
-  <form class="salir" method="post" action="/salir">${csrf(req)}<button class="boton-salir" title="Cerrar sesión">${icono('salir')}<span class="etq">Salir</span></button></form>` : `
-  <nav class="menu" aria-label="Menú principal">
-    ${item('entrar', '/entrar', `${icono('entrar')}<span class="etq">Entrar</span>`)}
-    ${config.registroAbierto ? `<a class="menu-cta" href="/registro">Crear cuenta</a>` : ''}
-  </nav>`;
-  return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
-<header class="barra">
-  <a class="marca" href="${u ? (u.superadmin ? '/admin' : '/panel') : '/'}"><span class="isotipo">${isotipo({ tam: 20, c: '#FFFFFF' })}</span><span class="marca-texto">ReviewMe<small>by StarTap</small></span></a>
-  <div class="barra-derecha">${menu}
-    <button type="button" class="boton-tema" data-tema-boton aria-label="Cambiar entre modo claro y oscuro" title="Modo claro / oscuro"><span class="ico-luna">${icono('luna')}</span><span class="ico-sol">${icono('sol')}</span></button>
-  </div>
 </header>
-<main class="contenido">${avisoSuscripcion(req)}${cuerpo}</main>` });
+<main class="contenido">${cuerpo}</main>` });
+  }
+
+  // Con sesión: barra lateral flotante (en celular se vuelve el menú de abajo) + barra superior
+  const nuevos = u.superadmin ? soporteNuevos() : 0;
+  const item = (clave, href, ico, etiqueta, extra = '') =>
+    `<a class="menu-item${seccion === clave ? ' activo' : ''}" href="${href}"${seccion === clave ? ' aria-current="page"' : ''}><span class="menu-ico">${ico}${extra}</span><span class="etq">${etiqueta}</span></a>`;
+  const items = u.superadmin
+    ? item('cuentas', '/admin', icono('cuentas'), 'Clientes') + item('nueva', '/admin/nueva', icono('nueva'), 'Nueva cuenta')
+      + item('soporte', '/admin/soporte', icono('soporte'), 'Soporte', nuevos ? `<span class="burbuja" aria-label="${nuevos} sin responder">${nuevos}</span>` : '')
+    : item('negocios', '/panel', icono('negocios'), 'Mis negocios') + item('soporte', '/panel/soporte', icono('soporte'), 'Soporte');
+  return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
+<div class="app">
+  <nav class="lateral" aria-label="Menú principal">
+    <a class="logo-app" href="${u.superadmin ? '/admin' : '/panel'}" aria-label="ReviewMe by StarTap">${isotipo({ tam: 24, c: '#FFFFFF' })}</a>
+    ${items}
+    ${item('cuenta', '/panel/cuenta', icono('cuenta'), 'Mi cuenta')}
+    <span class="separador" aria-hidden="true"></span>
+    ${botonTema(' en-lateral')}
+    <form class="salir" method="post" action="/salir">${csrf(req)}<button class="menu-item boton-salir" title="Cerrar sesión"><span class="menu-ico">${icono('salir')}</span><span class="etq">Salir</span></button></form>
+  </nav>
+  <div class="area">
+    <header class="barra-sup">
+      ${marca(u.superadmin ? '/admin' : '/panel')}
+      <span class="contexto">${u.superadmin ? 'Admin' : 'Panel'}</span>
+      <div class="saludo">${botonTema(' en-barra')}<span class="avatar" aria-hidden="true">${inicial}</span><span class="saludo-txt">Hola, <b>${esc(String(u.nombre || '').split(' ')[0] || 'de nuevo')}</b></span></div>
+    </header>
+    <main class="contenido">${avisoSuscripcion(req)}${cuerpo}</main>
+  </div>
+</div>` });
 }
 
 // Aviso arriba del panel cuando la suscripción está por vencer o en días de gracia
@@ -206,9 +230,65 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
 }
 
 // ---------- Mis negocios ----------
-function inicio(req, negocios) {
+// ---------- Piezas de los tableros (medidor, barras de la encuesta, origen de las visitas) ----------
+const DIAS = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
+const horaTxt = (h) => { const f = (x) => `${((x + 11) % 12) + 1}`; return `${f(h)}–${f(h + 1)} ${h + 1 < 12 || h + 1 === 24 ? 'a. m.' : 'p. m.'}`; };
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const miles = (n) => Number(n || 0).toLocaleString('es-MX');
+function medidor(p, grande, chico, etiqueta) {
+  return `<div class="medidor" style="--p:${Math.max(0, Math.min(100, p))}" role="img" aria-label="${esc(etiqueta)}"><div><b>${grande}</b><small>${chico}</small></div></div>`;
+}
+function embudo(s) {
+  const base = Math.max(s.visitas, s.calificaciones, 1);
+  const fila = (txt, n, extra, color) => `<div class="embudo-fila"><div><span>${txt}</span><b>${miles(n)}${extra}</b></div><i class="pista"><i style="width:${pct(n, base)}%;background:${color}"></i></i></div>`;
+  return `<div class="embudo">
+    ${fila('Entraron a la encuesta', s.visitas, '', '#818cf8')}
+    ${fila('Calificaron', s.calificaciones, s.visitas ? ` · ${pct(s.calificaciones, s.visitas)}%` : '', '#a5b4fc')}
+    ${fila(`Se fueron a Google (${config.minEstrellasGoogle}–5★)`, s.google, '', '#f59e0b')}
+    ${fila('Dejaron queja', s.quejas, '', '#f87171')}
+  </div>`;
+}
+const picoTxt = (s) => (s.horaPico === null ? 'Aún no hay calificaciones en este periodo.'
+  : `Más actividad: ${horaTxt(s.horaPico)}${s.diaPico !== null ? ` · los ${DIAS[s.diaPico]}` : ''}`);
+function origenes(s) {
+  const tot = s.visitas;
+  const f = (k, ico, txt) => `<div class="origen"><span class="origen-ico">${icono(ico)}</span><span>${txt}</span><i class="pista"><i style="width:${pct(s.origen[k], tot)}%"></i></i><b>${miles(s.origen[k])}</b></div>`;
+  return `${f('qr', 'qr', 'Código QR')}${f('nfc', 'nfc', 'Tarjeta NFC')}${f('link', 'link', 'Link')}`;
+}
+
+// ---------- Inicio del dueño: tablero + sus negocios ----------
+function inicio(req, negocios, s = null) {
   const p = plan(req.usuario);
   const lleno = negocios.length >= p.negocios;
+  const e = req.suscripcion || {};
+  const conQuejas = negocios.find((n) => n.pendientes) || negocios[0];
+  const tablero = negocios.length && s ? `
+<section class="tablero">
+  <div class="tarjeta glass medidor-card">
+    <div class="tarjeta-cabeza"><h2>Se fueron a Google</h2><span class="pill">Últimos ${s.dias} días</span></div>
+    <p class="nota">Clientes que calificaron con ${config.minEstrellasGoogle} o 5 estrellas</p>
+    ${medidor(pct(s.google, s.calificaciones), `${pct(s.google, s.calificaciones)}%`, `${miles(s.google)} de ${miles(s.calificaciones)}`, `${pct(s.google, s.calificaciones)}% se fueron a Google`)}
+    <div class="mini3">
+      <div><b>${miles(s.visitas)}</b><span>Entraron</span></div>
+      <div class="destacado"><b>${miles(s.calificaciones)}</b><span>Calificaron</span></div>
+      <div><b>${s.promedio || '–'}${s.promedio ? '★' : ''}</b><span>Promedio</span></div>
+    </div>
+  </div>
+  <a class="tarjeta color-verde" href="/panel/negocios/${conQuejas.id}#quejas">
+    <h2>Quejas pendientes</h2><span class="nota">Por revisar en tus negocios</span>
+    <span class="cifra-grande">${s.pendientes}</span><span class="boton-blanco">Revisar →</span>
+  </a>
+  <a class="tarjeta glass" href="/panel/cuenta">
+    <div class="tarjeta-cabeza"><h2>Tu suscripción</h2>${estadoPill(e.estado ? e : { estado: 'sin_vencimiento' })}</div>
+    ${req.usuario.pagado_hasta && e.estado !== 'sin_vencimiento' ? `<p class="nota">Vence el <b>${esc(fechaCorta(req.usuario.pagado_hasta))}</b>${e.estado === 'activa' || e.estado === 'por_vencer' ? ` · te quedan ${e.dias} día${e.dias === 1 ? '' : 's'}` : ''}</p>` : '<p class="nota">Tu cuenta no tiene fecha de vencimiento.</p>'}
+    <span class="enlace-flecha">Ver mi cuenta →</span>
+  </a>
+  <div class="tarjeta glass doble">
+    <div class="tarjeta-cabeza"><h2>¿Por dónde entran?</h2><span class="pill">Visitas a tu encuesta</span></div>
+    ${origenes(s)}
+    <p class="nota">${picoTxt(s)}</p>
+  </div>
+</section>` : '';
   return layout(req, 'Mis negocios', `
 <div class="titulo-fila">
   <div><p class="ceja">ReviewMe · Panel</p><h1>Mis negocios</h1>
@@ -216,6 +296,7 @@ function inicio(req, negocios) {
   ${lleno ? '<span class="nota">Llegaste al límite de tu plan. Para agregar más negocios, cambia de plan.</span>'
     : '<a class="primario" href="/panel/negocios/nuevo">+ Crear negocio</a>'}
 </div>
+${tablero}
 ${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
   <a class="tarjeta negocio" href="/panel/negocios/${n.id}">
     <span class="logo-p">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="">` : '★'}</span>
@@ -300,7 +381,7 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
 }
 
 // ---------- Detalle de un negocio ----------
-function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba }) {
+function negocio(req, n, { resumen: r, quejas, qrDataUrl, creado, prueba, stats: s = null }) {
   const link = urlNegocio(n);
   const barras = [5, 4, 3, 2, 1].map((i) => {
     const pct = r.total ? Math.round((r.dist[i] / r.total) * 100) : 0;
@@ -339,6 +420,8 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
   <div>
     <span class="etq">Tu link para compartir</span>
     <div class="copiar"><input readonly value="${esc(link)}" id="link"><button type="button" class="primario" data-copiar="link">Copiar</button></div>
+    <label class="link-nfc">Link para grabar en tus tarjetas NFC <small>Así sabes cuántos entran por la tarjeta y cuántos por el QR.</small>
+      <span class="copiar"><input readonly value="${esc(urlNegocio(n, 'nfc'))}" id="link-nfc"><button type="button" class="secundario" data-copiar="link-nfc">Copiar</button></span></label>
     <p class="acciones"><a href="${esc(link)}" target="_blank">Abrir el link</a> · <a href="/panel/negocios/${n.id}/qr.png">Descargar QR (PNG)</a> · <a href="/panel/negocios/${n.id}/quejas.csv">Exportar quejas (CSV)</a></p>
     <form class="en-linea" method="post" action="/panel/negocios/${n.id}/probar-correo">${csrf(req)}
       <button class="secundario">Enviar correo de prueba</button><span class="nota">a ${esc(correos.texto(n.correo))}</span></form>
@@ -346,6 +429,7 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
 </section>
 
 <div class="kpis">
+  ${s ? `<div class="kpi"><b>${miles(s.visitas)}</b><span>Entraron (${s.dias} días)</span></div>` : ''}
   <div class="kpi"><b>${r.total}</b><span>Calificaciones</span></div>
   <div class="kpi"><b>${r.promedio}</b><span>Promedio ★</span></div>
   <div class="kpi"><b>${r.google}</b><span>Enviados a Google (${config.minEstrellasGoogle}–5★)</span></div>
@@ -360,7 +444,9 @@ ${creado ? '<div class="exito"><b>¡Listo! Tu negocio ya está creado.</b> Copia
   </section>
 </div>
 
-<section class="tarjeta">
+${s ? `<section class="tarjeta"><h2>Encuesta en los últimos ${s.dias} días</h2><div class="dos-col sin-margen">${embudo(s)}<div>${origenes(s)}<p class="nota">${picoTxt(s)}</p></div></div></section>` : ''}
+
+<section class="tarjeta" id="quejas">
   <h2>Bandeja de quejas</h2>
   ${quejas.length ? `<div class="tabla"><table class="stack">
     <thead><tr><th>Fecha</th><th>Calificación</th><th>Cliente</th><th>Comentario</th><th>Estado</th><th></th></tr></thead>
@@ -434,7 +520,7 @@ const estadoPill = (e) => { const [txt, cls] = ESTADOS[e.estado]; return `<span 
 const grupoEstado = (e) => (e.estado === 'gracia' || e.estado === 'suspendida' ? 'vencidas' : e.estado === 'por_vencer' ? 'por_vencer' : 'activas');
 
 // ---------- Admin: lista de clientes ----------
-function adminClientes(req, usuarios, { ok } = {}) {
+function adminClientes(req, usuarios, { ok, stats: s = null } = {}) {
   const n = (f) => usuarios.filter(f).length;
   const vencidas = n((u) => ['gracia', 'suspendida'].includes(u.suscripcion.estado));
   const negocios = usuarios.reduce((t, u) => t + u.negocios, 0);
@@ -448,14 +534,27 @@ function adminClientes(req, usuarios, { ok } = {}) {
   <a class="primario" href="/admin/nueva">+ Nueva cuenta</a>
 </div>
 ${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
-<div class="kpis seis">
-  <div class="kpi"><b>${usuarios.length}</b><span>Clientes</span></div>
-  <div class="kpi ok"><b>${n((u) => ['activa', 'sin_vencimiento'].includes(u.suscripcion.estado))}</b><span>Al corriente</span></div>
-  <div class="kpi aviso"><b>${n((u) => u.suscripcion.estado === 'por_vencer')}</b><span>Por vencer</span></div>
-  <div class="kpi${vencidas ? ' alerta' : ''}"><b>${vencidas}</b><span>Vencidas o suspendidas</span></div>
-  <div class="kpi"><b>${negocios}</b><span>Negocios en total</span></div>
-  <div class="kpi"><b>${calif30}</b><span>Calificaciones (30 días)</span></div>
-</div>
+${(() => {
+  const alDia = n((u) => ['activa', 'sin_vencimiento', 'por_vencer'].includes(u.suscripcion.estado));
+  const porVencer = n((u) => u.suscripcion.estado === 'por_vencer');
+  const nuevos = soporteNuevos();
+  return `<section class="tablero admin">
+  <div class="tarjeta glass">
+    <div class="tarjeta-cabeza"><h2>Cuentas al día</h2><span class="pill">${usuarios.length} cliente${usuarios.length === 1 ? '' : 's'}</span></div>
+    <div class="medidor-fila">${medidor(pct(alDia, usuarios.length), `${pct(alDia, usuarios.length)}%`, 'al día', `${pct(alDia, usuarios.length)}% de las cuentas al día`)}
+      <ul class="lista-datos"><li><b>${alDia}</b> de ${usuarios.length} pagadas</li><li><b class="amarillo">${porVencer}</b> por vencer</li><li><b class="rojo">${vencidas}</b> vencidas o suspendidas</li><li><b>${negocios}</b> negocios en total</li></ul></div>
+  </div>
+  <div class="tarjeta glass">
+    <div class="tarjeta-cabeza"><h2>Encuestas (${s ? s.dias : 30} días)</h2><span class="pill">Todos los negocios</span></div>
+    ${s ? embudo(s) : `<p class="nota">${calif30} calificaciones en los últimos 30 días.</p>`}
+    ${s ? `<p class="nota">${picoTxt(s)}</p>` : ''}
+  </div>
+  <a class="tarjeta color-verde" href="/admin/soporte">
+    <h2>Mensajes de soporte</h2><span class="nota">Nuevos sin responder</span>
+    <span class="cifra-grande">${nuevos}</span><span class="boton-blanco">Ver mensajes →</span>
+  </a>
+</section>`;
+})()}
 <section class="tarjeta clientes" data-clientes>
   <div class="clientes-herramientas">
     <label class="buscador"><span class="sr">Buscar cliente</span><input type="search" placeholder="Buscar por nombre o correo" data-buscar-cliente></label>

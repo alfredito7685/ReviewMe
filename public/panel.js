@@ -92,14 +92,14 @@
   // ---------- Modo claro / oscuro ----------
   // Sin elección guardada se usa el del sistema (celular/computadora). El botón guarda la elección en este navegador.
   const sistemaOscuro = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
-  const temaActual = () => document.documentElement.dataset.tema || (sistemaOscuro() ? 'oscuro' : 'claro');
+  const temaActual = () => document.documentElement.dataset.tema || 'oscuro'; // el diseño glass es oscuro por defecto
   function pintarBoton() {
-    const b = document.querySelector('[data-tema-boton]');
-    if (!b) return;
     const oscuro = temaActual() === 'oscuro';
-    b.dataset.modo = oscuro ? 'oscuro' : 'claro'; // el CSS muestra el sol en oscuro y la luna en claro
-    b.setAttribute('aria-label', oscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
-    b.title = oscuro ? 'Modo claro' : 'Modo oscuro';
+    document.querySelectorAll('[data-tema-boton]').forEach((b) => {
+      b.dataset.modo = oscuro ? 'oscuro' : 'claro'; // el CSS muestra el sol en oscuro y la luna en claro
+      b.setAttribute('aria-label', oscuro ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+      b.title = oscuro ? 'Modo claro' : 'Modo oscuro';
+    });
   }
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-tema-boton]')) return;

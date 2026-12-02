@@ -74,7 +74,9 @@ test('al corriente: el panel y el link funcionan sin avisos', async () => {
   fijar(20);
   const panel = await dueno('/panel');
   assert.strictEqual(panel.status, 200);
-  assert.doesNotMatch(await panel.text(), /vence|suspend/i);
+  const html = await panel.text();
+  assert.doesNotMatch(html, /Tu suscripción vence en|suspendid/i); // sin aviso arriba
+  assert.match(html, /Tu suscripción<\/h2>/); // la tarjeta informativa sí está
   assert.strictEqual((await fetch(`${base}/r/${slug}`)).status, 200);
 });
 
@@ -462,4 +464,25 @@ test('al registrar un pago (con la casilla) le llega un comprobante con plan, co
   } finally {
     mailer.enviar = original;
   }
+});
+
+test('contador de visitas: cuenta por QR/NFC/link, no cuenta recargas y aparece en el panel', async () => {
+  const n = db.negocioPorSlug(slug);
+  const antes = db.estadisticas({ negocioId: n.id });
+  await fetch(`${base}/r/${slug}?o=qr`);
+  await fetch(`${base}/r/${slug}?o=nfc`);
+  await fetch(`${base}/r/${slug}`);
+  await fetch(`${base}/r/${slug}?o=qr`, { headers: { cookie: `rm_v${n.id}=1` } }); // recarga en 30 min: no cuenta
+  await fetch(`${base}/r/${slug}`, { headers: { 'user-agent': 'WhatsApp/2.0' } }); // vista previa del link: no cuenta
+  const s = db.estadisticas({ negocioId: n.id });
+  assert.strictEqual(s.origen.qr - antes.origen.qr, 1);
+  assert.strictEqual(s.origen.nfc - antes.origen.nfc, 1);
+  assert.strictEqual(s.origen.link - antes.origen.link, 1);
+  fijar(30);
+  const panel = await (await dueno('/panel')).text();
+  assert.match(panel, /Se fueron a Google/);
+  assert.match(panel, /¿Por dónde entran\?/);
+  const ficha = await (await dueno(`/panel/negocios/${n.id}`)).text();
+  assert.match(ficha, /Entraron \(30 días\)/);
+  assert.match(ficha, /\?o=nfc/); // link para grabar en las tarjetas NFC
 });

@@ -114,7 +114,7 @@ function propio(req, res, id) {
 const limitePlan = (u) => (config.planes[u.plan] || config.planes.basico).negocios;
 const { urlNegocio } = require('../lib/links');
 
-router.get('/', (req, res) => res.send(views.inicio(req, db.negociosDeUsuario(req.usuario.id))));
+router.get('/', (req, res) => res.send(views.inicio(req, db.negociosDeUsuario(req.usuario.id), db.estadisticas({ usuarioId: req.usuario.id }))));
 
 // ----- Crear negocio -----
 router.get('/negocios/nuevo', (req, res) => {
@@ -143,8 +143,8 @@ router.post('/negocios', conArchivos(['logo', 'banner']), verificarCsrf, (req, r
 router.get('/negocios/:id', async (req, res) => {
   const n = propio(req, res, req.params.id);
   if (!n) return;
-  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
-  res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, creado: req.query.creado === '1' }));
+  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n, 'qr'), { width: 300, margin: 1 });
+  res.send(views.negocio(req, n, { stats: db.estadisticas({ negocioId: n.id }), resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, creado: req.query.creado === '1' }));
 });
 
 // Reenviar todos los avisos de quejas que no se pudieron enviar (al correo actual del negocio)
@@ -155,8 +155,8 @@ router.post('/negocios/:id/reenviar-avisos', verificarCsrf, async (req, res) => 
   const prueba = r.fallidos
     ? { ok: false, msg: `Se reenviaron ${r.enviados} aviso(s) a ${correos.texto(n.correo)}; ${r.fallidos} no se pudieron enviar: ${r.error}` }
     : { ok: true, msg: `Listo: se reenviaron ${r.enviados} aviso(s) a ${correos.texto(n.correo)}.` };
-  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
-  res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, prueba }));
+  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n, 'qr'), { width: 300, margin: 1 });
+  res.send(views.negocio(req, n, { stats: db.estadisticas({ negocioId: n.id }), resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, prueba }));
 });
 
 // Manda un correo de prueba al negocio y muestra el resultado (para revisar la configuración SMTP)
@@ -176,14 +176,14 @@ router.post('/negocios/:id/probar-correo', verificarCsrf, async (req, res) => {
   } catch (err) {
     prueba = { ok: false, msg: `El servidor de correo respondió con un error: ${err.message}` };
   }
-  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n), { width: 300, margin: 1 });
-  res.send(views.negocio(req, n, { resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, prueba }));
+  const qrDataUrl = await QRCode.toDataURL(urlNegocio(n, 'qr'), { width: 300, margin: 1 });
+  res.send(views.negocio(req, n, { stats: db.estadisticas({ negocioId: n.id }), resumen: db.resumen(n.id), quejas: db.listarQuejas(n.id), qrDataUrl, prueba }));
 });
 
 router.get('/negocios/:id/qr.png', async (req, res) => {
   const n = propio(req, res, req.params.id);
   if (!n) return;
-  res.type('png').attachment(`qr-${n.slug}.png`).send(await QRCode.toBuffer(urlNegocio(n), { width: 1024, margin: 2 }));
+  res.type('png').attachment(`qr-${n.slug}.png`).send(await QRCode.toBuffer(urlNegocio(n, 'qr'), { width: 1024, margin: 2 }));
 });
 
 router.get('/negocios/:id/quejas.csv', (req, res) => {

@@ -42,6 +42,14 @@ db.exec(`
     sucursales TEXT NOT NULL DEFAULT '[]',
     creado_en TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  -- Visitas a la encuesta: solo un contador por negocio, día y origen (sin datos de las personas)
+  CREATE TABLE IF NOT EXISTS visitas (
+    negocio_id INTEGER NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
+    dia TEXT NOT NULL,
+    origen TEXT NOT NULL CHECK (origen IN ('qr','nfc','link')),
+    n INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (negocio_id, dia, origen)
+  );
   CREATE TABLE IF NOT EXISTS calificaciones (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     negocio_id INTEGER NOT NULL REFERENCES negocios(id) ON DELETE CASCADE,
@@ -230,6 +238,30 @@ module.exports = {
     const token = crypto.randomBytes(16).toString('hex');
     q('INSERT INTO calificaciones (negocio_id, estrellas, destino, token) VALUES (?, ?, ?, ?)').run(negocioId, estrellas, destino, token);
     return token;
+  },
+  registrarVisita: (negocioId, origen) => q(`INSERT INTO visitas (negocio_id, dia, origen, n) VALUES (?, date('now', '-6 hours'), ?, 1)
+    ON CONFLICT (negocio_id, dia, origen) DO UPDATE SET n = n + 1`).run(negocioId, origen),
+  // Estadísticas de la encuesta en los últimos N días. usuarioId = solo los negocios de esa cuenta; sin él, los de todos los clientes.
+  estadisticas({ usuarioId = null, negocioId = null, dias = 30 } = {}) {
+    const filtro = negocioId ? 'negocio_id = ?' : usuarioId ? 'negocio_id IN (SELECT id FROM negocios WHERE usuario_id = ?)'
+      : 'negocio_id IN (SELECT n.id FROM negocios n JOIN usuarios u ON u.id = n.usuario_id WHERE u.email != ?)';
+    const args = negocioId ? [negocioId] : usuarioId ? [usuarioId] : [config.superadminEmail || ''];
+    const desde = `-${dias} days`;
+    const vis = { qr: 0, nfc: 0, link: 0 };
+    q(`SELECT origen, SUM(n) AS n FROM visitas WHERE ${filtro} AND dia >= date('now', '-6 hours', ?) GROUP BY origen`).all(...args, desde)
+      .forEach((f) => (vis[f.origen] = f.n));
+    const c = q(`SELECT COUNT(*) AS total, ROUND(AVG(estrellas), 1) AS promedio, SUM(destino = 'google') AS google, SUM(destino = 'queja') AS bajas
+      FROM calificaciones WHERE ${filtro} AND creada_en >= datetime('now', ?)`).get(...args, desde);
+    const quejas = q(`SELECT COUNT(*) AS n FROM quejas WHERE ${filtro} AND creada_en >= datetime('now', ?)`).get(...args, desde).n;
+    const pendientes = q(`SELECT COUNT(*) AS n FROM quejas WHERE ${filtro} AND estado = 'pendiente'`).get(...args).n;
+    // Hora y día con más calificaciones (hora de Chihuahua/CDMX, UTC-6)
+    const hora = q(`SELECT CAST(strftime('%H', creada_en, '-6 hours') AS INTEGER) AS h, COUNT(*) AS n FROM calificaciones
+      WHERE ${filtro} AND creada_en >= datetime('now', ?) GROUP BY h ORDER BY n DESC LIMIT 1`).get(...args, desde);
+    const dia = q(`SELECT CAST(strftime('%w', creada_en, '-6 hours') AS INTEGER) AS d, COUNT(*) AS n FROM calificaciones
+      WHERE ${filtro} AND creada_en >= datetime('now', ?) GROUP BY d ORDER BY n DESC LIMIT 1`).get(...args, desde);
+    const visitas = vis.qr + vis.nfc + vis.link;
+    return { dias, visitas, origen: vis, calificaciones: c.total, promedio: c.promedio || 0, google: c.google || 0, bajas: c.bajas || 0,
+      quejas, pendientes, horaPico: hora ? hora.h : null, diaPico: dia ? dia.d : null };
   },
   calificacionPorToken: (negocioId, token) => q(`SELECT c.*, (SELECT id FROM quejas WHERE calificacion_id = c.id) AS queja_id
     FROM calificaciones c WHERE c.negocio_id = ? AND c.token = ?`).get(negocioId, String(token || '')),
