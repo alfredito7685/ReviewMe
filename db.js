@@ -228,6 +228,8 @@ module.exports = {
     q('UPDATE negocios SET slug = ? WHERE id = ?').run(slug, id);
     return slug;
   },
+  // Logos y banners de todos los negocios (para reducir al arrancar las imágenes que se subieron antes)
+  imagenesNegocios: () => q('SELECT logo, banner FROM negocios WHERE logo IS NOT NULL OR banner IS NOT NULL').all(),
   sinUso: (id) => !q('SELECT 1 FROM calificaciones WHERE negocio_id = ? LIMIT 1').get(id) && !q('SELECT 1 FROM visitas WHERE negocio_id = ? LIMIT 1').get(id),
   actualizarNegocio(id, datos) {
     const cols = COLUMNAS_NEGOCIO.filter((c) => datos[c] !== undefined);

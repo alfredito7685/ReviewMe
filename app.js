@@ -16,7 +16,12 @@ app.use((req, res, next) => {
 });
 app.use(subdominios); // xtremechiwas.reviewme.mx → /r/xtremechiwas
 app.use(express.urlencoded({ extended: false, limit: '50kb' }));
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: config.produccion ? '1d' : 0 }));
+// CSS, JS, fuentes e íconos llevan ?v=<despliegue> en la URL: con versión se guardan un año (cada despliegue
+// cambia la URL, así que nunca se queda uno viejo); sin versión, un día como antes.
+const estaticos = path.join(__dirname, 'public');
+const conVersion = express.static(estaticos, { maxAge: config.produccion ? '365d' : 0, immutable: config.produccion });
+const sinVersion = express.static(estaticos, { maxAge: config.produccion ? '1d' : 0 });
+app.use((req, res, next) => (req.query.v ? conVersion : sinVersion)(req, res, next));
 // Logos y banners. El sandbox evita que un SVG con código haga algo si lo abren directo.
 app.use('/uploads', express.static(config.uploadsDir, {
   maxAge: '7d', setHeaders: (res) => res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox"),

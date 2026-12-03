@@ -5,8 +5,17 @@ const config = require('../config');
 const ICONO_NEGOCIO = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M11 21v-3h2v3"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
 
+// Texto blanco o casi negro sobre el color del negocio: el que se lea mejor (contraste WCAG AA siempre que se pueda)
+function textoSobre(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return '#fff';
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const conBlanco = 1.05 / (l + 0.05), conNegro = (l + 0.05) / (0.012 + 0.05);
+  return conBlanco >= 4.5 || conBlanco >= conNegro ? '#fff' : '#1d1d1f';
+}
 function marca(n) {
-  return `style="--p:${esc(n.color_principal)};--s:${esc(n.color_secundario)};--fondo:${esc(n.color_fondo)};--tarjeta:${esc(n.color_tarjeta)};--est:${esc(n.color_estrellas)}"`;
+  return `style="--p:${esc(n.color_principal)};--s:${esc(n.color_secundario)};--fondo:${esc(n.color_fondo)};--tarjeta:${esc(n.color_tarjeta)};--est:${esc(n.color_estrellas)};--p-texto:${textoSobre(n.color_principal)};--s-texto:${textoSobre(n.color_secundario)}"`;
 }
 const logoImg = (n, clase = 'logo') =>
   `<div class="${clase}">${n.logo ? `<img src="/uploads/${esc(n.logo)}" alt="${esc(n.nombre)}">` : ICONO_NEGOCIO}</div>`;
@@ -46,7 +55,7 @@ function estrellas(n, { error } = {}) {
   return pagina(n, '¿Cómo fue tu experiencia?', `
 <main class="embudo">
   <div class="marco${n.banner ? ' con-banner' : ''}">
-    ${n.banner ? `<div class="portada"><img src="/uploads/${esc(n.banner)}" alt=""></div>` : ''}
+    ${n.banner ? `<div class="portada"><img src="/uploads/${esc(n.banner)}" alt="" fetchpriority="high"></div>` : ''}
     ${logoImg(n)}
     ${n.local ? `<p class="local-encuesta">${esc(n.local)}</p>` : ''}
     <p class="saludo">¡Gracias por tu preferencia!</p>
@@ -54,6 +63,7 @@ function estrellas(n, { error } = {}) {
     <form class="caja" method="post" action="/r/${esc(n.slug)}">
       ${error ? `<p class="error">${esc(error)}</p>` : ''}
       <fieldset class="estrellas"><legend class="sr">Califica de 1 a 5 estrellas</legend>${radios}</fieldset>
+      <p class="valor" aria-hidden="true"><span data-v="0">Toca una estrella</span><span data-v="1">Muy mala</span><span data-v="2">Mala</span><span data-v="3">Regular</span><span data-v="4">Buena</span><span data-v="5">¡Excelente!</span></p>
       <ul class="checks">
         <li><i>${CHECK}</i>Toma menos de 10 segundos</li>
         <li><i>${CHECK}</i>Ayuda a los negocios locales a mejorar</li>
@@ -214,7 +224,7 @@ function gracias(n) {
 <main class="embudo angosto">
   <div class="hoja">
     <div class="tarjeta centro gracias">
-      <div class="palomita"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></div>
+      <div class="palomita"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
       <h1>¡Gracias!</h1>
       <p class="sub">Tu opinión se envió correctamente.</p>
     </div>

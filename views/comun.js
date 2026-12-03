@@ -21,21 +21,30 @@ const isotipoTrazos = (c = '#4338CA', e = '#F59E0B') => `<rect x="6.5" y="6.5" w
 const isotipo = ({ tam = 20, c, e, titulo = '' } = {}) =>
   `<svg width="${tam}" height="${tam}" viewBox="0 0 100 100" ${titulo ? `role="img" aria-label="${esc(titulo)}"` : 'aria-hidden="true"'}>${isotipoTrazos(c, e)}</svg>`;
 
-const FUENTES = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-  '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">';
-
 // Versión de los archivos estáticos: cambia en cada despliegue para que el navegador no use CSS/JS viejos
 const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice(0, 10);
 
-function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [], head = '' }) {
+// Fuentes servidas desde el mismo servidor (antes venían de Google Fonts y bloqueaban el primer pintado ~0.8 s).
+// Son variables (todos los grosores en un archivo) y solo con caracteres latinos (incluye acentos, ñ, ¿ y ¡).
+// font-display: swap = el texto se ve de inmediato con la fuente del sistema y cambia al llegar la fuente.
+const fuente = (familia, archivo) =>
+  `@font-face{font-family:"${familia}";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/${archivo}.woff2?v=${VERSION}) format("woff2")}`;
+const precarga = (archivo) => `<link rel="preload" href="/fonts/${archivo}.woff2?v=${VERSION}" as="font" type="font/woff2" crossorigin>`;
+// Una sola familia (Inter variable): todos los grosores en un archivo de 48 KB.
+const fuentes = () => `${precarga('inter')}<style>${fuente('Inter', 'inter')}</style>`;
+
+// indexable: solo la portada puede aparecer en Google; el panel y las encuestas de cada negocio no.
+function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [], head = '', indexable = false, descripcion = '', colorTema = '' }) {
   return `<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  ${indexable ? '' : '<meta name="robots" content="noindex">'}
   <title>${esc(titulo)}</title>
-  ${FUENTES}
+  ${descripcion ? `<meta name="description" content="${esc(descripcion)}">` : ''}
+  ${colorTema ? `<meta name="theme-color" content="${esc(colorTema)}">` : ''}
+  ${fuentes()}
   <link rel="icon" href="/favicon.svg?v=${VERSION}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${VERSION}">
   <link rel="stylesheet" href="/${css}?v=${VERSION}">${head}
@@ -49,4 +58,4 @@ ${scripts.map((s) => `<script src="/${s}?v=${VERSION}" defer></script>`).join(''
 
 const { logo3d } = require('../lib/logo3d');
 
-module.exports = { esc, fecha, estrellasTexto, documento, isotipo, logo3d };
+module.exports = { esc, fecha, estrellasTexto, documento, isotipo, logo3d, VERSION };

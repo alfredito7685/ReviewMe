@@ -1,4 +1,4 @@
-const { esc, fecha, estrellasTexto, documento, isotipo, logo3d } = require('./comun');
+const { esc, fecha, estrellasTexto, documento, isotipo, logo3d, VERSION } = require('./comun');
 const { resumenTexto } = require('../lib/encuesta');
 const config = require('../config');
 const { smtpListo } = require('../mailer');
@@ -7,8 +7,8 @@ const correos = require('../lib/correos');
 
 const csrf = (req) => `<input type="hidden" name="_csrf" value="${esc(req.csrf)}">`;
 
-// Aplica el tema guardado (claro/oscuro) antes de pintar, para que no parpadee en blanco
-const TEMA_INICIAL = `<script>try{var t=localStorage.getItem('rm_tema');if(t==='oscuro'||t==='claro')document.documentElement.dataset.tema=t}catch(e){}</script>`;
+// Aplica el tema guardado (o el del sistema) antes de pintar, para que no parpadee. html.js activa las animaciones de entrada.
+const TEMA_INICIAL = `<script>(function(d){d.classList.add('js');var t;try{t=localStorage.getItem('rm_tema')}catch(e){}if(t!=='oscuro'&&t!=='claro')t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'oscuro':'claro';d.dataset.tema=t})(document.documentElement)</script>`;
 
 // Íconos de trazo (24×24, toman el color del texto)
 const ICONOS = {
@@ -42,7 +42,7 @@ const botonesContacto = (extra = '') => `<div class="contacto-soporte">
   ${config.soporte.email ? `<a class="secundario" href="mailto:${esc(config.soporte.email)}">${icono('correo')} ${esc(config.soporte.email)}</a>` : ''}
 </div>`;
 
-function layout(req, titulo, cuerpo, scripts = []) {
+function layout(req, titulo, cuerpo, scripts = [], { head = '', indexable = false, descripcion = '', anclas = '' } = {}) {
   const u = req?.usuario;
   const ruta = String(req?.originalUrl || req?.path || '').split('?')[0];
   const seccion = ruta.includes('/soporte') ? 'soporte' : ruta.startsWith('/admin/nueva') || ruta.startsWith('/admin/usuarios') && req?.method === 'POST' && !/\/admin\/usuarios\/\d/.test(ruta) ? 'nueva' : ruta.startsWith('/admin') ? 'cuentas' : ruta.startsWith('/panel/cuenta') ? 'cuenta'
@@ -53,10 +53,11 @@ function layout(req, titulo, cuerpo, scripts = []) {
 
   if (!u) {
     // Sin sesión (entrar, registro, portada): barra sencilla arriba
-    return documento({ titulo: `${titulo} · ReviewMe`, css: 'panel.css', scripts: ['panel.js', ...scripts], head: TEMA_INICIAL, cuerpo: `
+    return documento({ titulo: titulo === 'ReviewMe' ? 'ReviewMe by StarTap · Más reseñas en Google, quejas en privado' : `${titulo} · ReviewMe`, css: 'panel.css',
+      scripts: ['panel.js', ...scripts], head: TEMA_INICIAL + head, indexable, descripcion, cuerpo: `
 <header class="barra-sup publica">
   ${marca('/')}
-  <nav class="menu-publico" aria-label="Menú principal">
+  <nav class="menu-publico" aria-label="Menú principal">${anclas}
     <a class="menu-item${seccion === 'entrar' ? ' activo' : ''}" href="/entrar"${seccion === 'entrar' ? ' aria-current="page"' : ''}>${icono('entrar')}<span>Entrar</span></a>
     ${config.registroAbierto ? '<a class="menu-cta" href="/registro">Crear cuenta</a>' : ''}
     ${botonTema()}
@@ -130,6 +131,7 @@ const limiteTxt = (n) => (n === Infinity ? 'ilimitados' : n);
 function entrar({ error, email = '', registro }) {
   return layout(null, 'Entrar', `
 <section class="angosto">
+  <span class="angosto-logo">${logo3d(56)}</span>
   <p class="ceja">ReviewMe · Panel</p>
   <h1>Entrar</h1>
   ${errores(error ? [error] : [])}
@@ -145,6 +147,7 @@ function entrar({ error, email = '', registro }) {
 function registro({ errores: e = [], valores = {}, primero }) {
   return layout(null, 'Crear cuenta', `
 <section class="angosto">
+  <span class="angosto-logo">${logo3d(56)}</span>
   <p class="ceja">ReviewMe · Panel</p>
   <h1>Crear cuenta</h1>
   ${primero ? '<p class="nota">Es la primera cuenta del sistema. Para que tenga permisos de administrador, usa el mismo correo que pusiste en SUPERADMIN_EMAIL.</p>' : ''}
@@ -248,10 +251,10 @@ function embudo(s) {
   const base = Math.max(s.visitas, s.calificaciones, 1);
   const fila = (txt, n, extra, color) => `<div class="embudo-fila"><div><span>${txt}</span><b>${miles(n)}${extra}</b></div><i class="pista"><i style="width:${pct(n, base)}%;background:${color}"></i></i></div>`;
   return `<div class="embudo">
-    ${fila('Entraron a la encuesta', s.visitas, '', '#818cf8')}
-    ${fila('Calificaron', s.calificaciones, s.visitas ? ` · ${pct(s.calificaciones, s.visitas)}%` : '', '#a5b4fc')}
-    ${fila(`Se fueron a Google (${config.minEstrellasGoogle}–5★)`, s.google, '', '#f59e0b')}
-    ${fila('Dejaron queja', s.quejas, '', '#f87171')}
+    ${fila('Entraron a la encuesta', s.visitas, '', 'var(--titanio-claro)')}
+    ${fila('Calificaron', s.calificaciones, s.visitas ? ` · ${pct(s.calificaciones, s.visitas)}%` : '', 'var(--tenue)')}
+    ${fila(`Se fueron a Google (${config.minEstrellasGoogle}–5★)`, s.google, '', 'var(--oro)')}
+    ${fila('Dejaron queja', s.quejas, '', 'var(--rojo)')}
   </div>`;
 }
 const picoTxt = (s) => (s.horaPico === null ? 'Aún no hay calificaciones en este periodo.'
@@ -878,46 +881,262 @@ ${mensajes.length ? `<div class="hilos admin">${mensajes.map((m) => `
   </article>`).join('')}</div>` : '<div class="tarjeta vacio"><h2>Sin mensajes todavía</h2><p>Cuando un cliente escriba desde «Soporte», aparece aquí.</p></div>'}`);
 }
 
+// ---------- Portada: la página que vende ReviewMe a los negocios ----------
+// Todo lo que dice sale de lo que el sistema hace de verdad (planes, umbral de estrellas, funciones). Sin cifras ni testimonios inventados.
+const ESTRELLA = (clase = '') => `<svg class="${clase}" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.6 2.83 5.9 6.47.86-4.73 4.5 1.18 6.42L12 17.17l-5.75 3.11 1.18-6.42-4.73-4.5 6.47-.86Z"/></svg>`;
+const ICONOS_PORTADA = {
+  tienda: '<path d="M3.5 9.5 5 4h14l1.5 5.5"/><path d="M4.5 9.5V20h15V9.5"/><path d="M3.5 9.5h17"/><path d="M10 20v-5h4v5"/>',
+  candado: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  escudo: '<path d="M12 3 5 6v5.5c0 4.3 3 8 7 9.5 4-1.5 7-5.2 7-9.5V6Z"/><path d="m9 12 2 2 4-4"/>',
+  ojo: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  capas: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
+  descarga: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+  campana: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  grafica: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+const icoP = (n, t = 22) => `<svg class="ico" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS_PORTADA[n] || ICONOS[n]}</svg>`;
+
 function portada(req) {
-  const estrella = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z"/></svg>';
+  const min = config.minEstrellasGoogle;
+  const bajas = min > 2 ? `1 a ${min - 1}` : '1';
+  const altas = min < 5 ? `${min} o 5` : '5';
+  const sop = config.soporte;
+  const contacto = sop.whatsapp ? { href: linkWhatsApp(sop.whatsapp), ext: true, txt: 'Pide tu cuenta por WhatsApp' }
+    : sop.email ? { href: `mailto:${sop.email}?subject=${encodeURIComponent('Quiero ReviewMe para mi negocio')}`, ext: false, txt: 'Pide tu cuenta' }
+    : { href: '/entrar', ext: false, txt: 'Entrar al panel' };
+  const aContacto = (clase) => `<a class="${clase}" href="${esc(contacto.href)}"${contacto.ext ? ' target="_blank" rel="noopener"' : ''} data-magnetico>${esc(contacto.txt)}</a>`;
+  const planes = Object.entries(config.planes).map(([k, p]) => {
+    const n = p.negocios === Infinity ? '∞' : String(p.negocios);
+    const txt = p.negocios === Infinity ? 'Negocios ilimitados' : `${p.negocios === 1 ? 'Un negocio' : `Hasta ${p.negocios} negocios`}`;
+    return `<article class="l-plan" data-revelar>
+      <span class="l-plan-num" aria-hidden="true">${n}</span>
+      <h3>${esc(p.nombre)}</h3>
+      <p class="l-plan-cupo">${txt}</p>
+      <p>${esc(EXPLICA_PLAN[k] || '')}</p>
+    </article>`;
+  }).join('');
+  const estrellasEscala = [1, 2, 3, 4, 5].map((i) => `<li class="${i >= min ? 'alta' : 'baja'}">${ESTRELLA()}<span>${i}</span></li>`).join('');
+  const estrellasDemo = [1, 2, 3, 4, 5].map((i) => `<button type="button" data-estrellas="${i}" aria-label="Calificar con ${i} estrella${i > 1 ? 's' : ''}">${ESTRELLA()}</button>`).join('');
+
   return layout(req, 'ReviewMe', `
-<section class="portada-3d">
-  <div class="portada-texto">
-    <p class="ceja-pill">${logo3d(30)} ReviewMe <b>by StarTap</b></p>
-    <h1>Más reseñas de <span class="degradado">5 estrellas</span> en Google.</h1>
-    <p class="portada-sub">Tus clientes escanean el QR o acercan su celular a la tarjeta NFC y califican en segundos. Los felices van directo a Google; las quejas te llegan a ti, en privado.</p>
-    <div class="portada-botones">
-      <a class="primario grande" href="/entrar">Entrar al panel</a>
-      ${config.registroAbierto ? '<a class="secundario grande" href="/registro">Crear cuenta</a>' : ''}
+<div class="l">
+
+<section class="l-hero" aria-labelledby="l-titulo">
+  <div class="l-hero-texto">
+    <p class="l-insignia">${logo3d(26)}<span>ReviewMe</span><b>by StarTap</b></p>
+    <h1 id="l-titulo" class="l-display">Más estrellas en Google.<span>Las quejas, solo para ti.</span></h1>
+    <p class="l-lead">Tu cliente escanea un QR o acerca su celular a una tarjeta NFC y califica en segundos. Con ${altas} estrellas va directo a tu perfil de Google; si algo salió mal, te lo cuenta a ti, en privado.</p>
+    <div class="l-botones">
+      ${aContacto('primario grande')}
+      <a class="secundario grande" href="#como">Cómo funciona</a>
     </div>
-    <ul class="portada-puntos">
-      <li>${icono('qr')} QR y tarjetas NFC</li>
-      <li>${icono('correo')} Quejas a tu correo</li>
-      <li>${icono('estrella')} Estadísticas en vivo</li>
-    </ul>
+    ${contacto.href !== '/entrar' ? `<p class="l-ya">¿Ya tienes cuenta? <a href="/entrar">Entra a tu panel</a>${config.registroAbierto ? ' · <a href="/registro">Crea una</a>' : ''}</p>` : config.registroAbierto ? '<p class="l-ya">¿Aún no tienes cuenta? <a href="/registro">Crea una</a></p>' : ''}
   </div>
 
-  <div class="escena" data-escena3d aria-hidden="true">
-    <div class="escena-mundo">
-      <div class="aro"></div>
-      <div class="telefono">
-        <div class="telefono-pantalla">
-          <span class="isla"></span>
-          <span class="tel-logo">${logo3d(64)}</span>
-          <b>¿Cómo te atendimos?</b>
-          <span class="tel-estrellas">${estrella.repeat(5)}</span>
-          <span class="tel-boton">Calificar</span>
-          <span class="tel-nota">Toca una estrella</span>
+  <div class="l-demo" data-demo data-min="${min}" data-revelar>
+    <div class="l-halo" aria-hidden="true"></div>
+    <div class="l-telefono" data-tilt>
+      <div class="l-marco-tel" aria-hidden="true"></div>
+      <div class="l-pantalla">
+        <span class="l-isla" aria-hidden="true"></span>
+        <div class="l-vista" data-vista="calificar">
+          <span class="l-neg">${icoP('tienda', 26)}</span>
+          <small>Tu negocio</small>
+          <b>¿Cómo fue tu experiencia?</b>
+          <div class="l-estrellas" role="group" aria-label="Pruébalo: elige una calificación">${estrellasDemo}</div>
+          <span class="l-toca">Pruébalo: toca una estrella</span>
+        </div>
+        <div class="l-vista" data-vista="google" hidden>
+          <span class="l-sello">${ESTRELLA()}</span>
+          <b>¡Gracias!</b>
+          <small>Te llevamos a su perfil de Google para publicar tu reseña.</small>
+          <span class="l-resena"><i></i><i></i><i></i></span>
+          <span class="l-pildora">Publicar reseña</span>
+        </div>
+        <div class="l-vista" data-vista="queja" hidden>
+          <b>Cuéntanos qué pasó</b>
+          <small>Le llega directo al dueño, en privado.</small>
+          <span class="l-campo"><i></i><i></i></span>
+          <span class="l-chips"><i>Servicio</i><i>Espera</i><i>Comida</i></span>
+          <span class="l-pildora oscura">Enviar al dueño</span>
         </div>
       </div>
-      <div class="flotante f-google"><span class="f-ico verde">${estrella}</span><span><b>5★ → Google</b><small>Reseña publicada</small></span></div>
-      <div class="flotante f-queja"><span class="f-ico rojo">${icono('correo')}</span><span><b>2★ → Tu correo</b><small>Queja privada</small></span></div>
-      <div class="flotante f-qr">${logo3d(96)}</div>
-      <div class="flotante f-prom"><b>4.7</b><span class="mini-estrellas">${estrella.repeat(5)}</span><small>Promedio</small></div>
-      <span class="chispa c1"></span><span class="chispa c2"></span><span class="chispa c3"></span>
+    </div>
+    <span class="l-flota l-f-google" data-ruta="google" aria-hidden="true"><i>${ESTRELLA()}</i><span><b>${altas} estrellas</b><small>Directo a Google</small></span></span>
+    <span class="l-flota l-f-buzon" data-ruta="queja" aria-hidden="true"><i>${icono('correo')}</i><span><b>${bajas} estrella${min - 1 === 1 ? '' : 's'}</b><small>A tu correo, en privado</small></span></span>
+    <span class="l-flota l-f-qr" aria-hidden="true">${icono('qr')} QR</span>
+    <span class="l-flota l-f-nfc" aria-hidden="true">${icono('nfc')} NFC</span>
+    <p class="sr" aria-live="polite" data-demo-anuncio></p>
+  </div>
+</section>
+
+<section class="l-sec l-pasos" id="como" aria-labelledby="t-como">
+  <header class="l-cabeza" data-revelar>
+    <p class="l-ceja">Cómo funciona</p>
+    <h2 id="t-como" class="l-titulo">Diez segundos para tu cliente.<span>Una ventaja enorme para ti.</span></h2>
+  </header>
+  <ol class="l-pasos-lista" data-avance>
+    <li data-revelar>
+      <span class="l-num">01</span>
+      <span class="l-paso-ico">${icoP('qr', 26)}</span>
+      <h3>Escanea o acerca su celular</h3>
+      <p>Pon tu QR en mesas, mostrador o ticket, o usa una tarjeta NFC. Se abre la página de tu negocio, con tu logo y tus colores. Sin descargar nada.</p>
+    </li>
+    <li data-revelar>
+      <span class="l-num">02</span>
+      <span class="l-paso-ico">${ESTRELLA('l-estrella-paso')}</span>
+      <h3>Califica con un toque</h3>
+      <p>De una a cinco estrellas. Sin registrarse, sin contraseñas, sin perder tiempo.</p>
+    </li>
+    <li data-revelar>
+      <span class="l-num">03</span>
+      <span class="l-paso-ico">${icoP('flecha', 26)}</span>
+      <h3>Cada opinión llega a su lugar</h3>
+      <p>Con ${altas} estrellas va directo a tu perfil de Google. Con ${bajas}, te cuenta qué pasó y te llega por correo.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="l-caminos" aria-labelledby="t-caminos">
+  <div class="l-caminos-int">
+    <header class="l-cabeza centro" data-revelar>
+      <p class="l-ceja">El momento que lo cambia todo</p>
+      <h2 id="t-caminos" class="l-titulo">Una calificación.<span>Dos caminos.</span></h2>
+    </header>
+    <ol class="l-escala" aria-label="Escala de calificación" data-revelar style="--corte:${min - 1}">${estrellasEscala}</ol>
+    <div class="l-caminos-grid">
+      <article class="l-camino" data-revelar>
+        <p class="l-camino-ruta">${icono('correo')} ${bajas} estrella${min - 1 === 1 ? '' : 's'} · tu buzón privado</p>
+        <h3>Te enteras antes que nadie.</h3>
+        <p>Quien no tuvo una buena experiencia te lo cuenta a ti: un formulario sencillo o, para restaurantes, una encuesta en una sola pantalla con detalles opcionales y foto.</p>
+        <ul class="l-lista">
+          <li>Llega a tu correo al momento.</li>
+          <li>Marcada como <span class="urgente">URGENTE</span> si alguien se sintió mal después de comer.</li>
+          <li>Con su WhatsApp o correo para que lo contactes.</li>
+        </ul>
+      </article>
+      <article class="l-camino l-camino-oro" data-revelar>
+        <p class="l-camino-ruta">${ESTRELLA()} ${altas} estrellas · tu perfil de Google</p>
+        <h3>Tus fans, directo a Google.</h3>
+        <p>Quien calificó con ${altas} estrellas llega directo a publicar su reseña en tu perfil. Sin encuestas de por medio y sin pasos de más.</p>
+        <ul class="l-lista">
+          <li>Un toque para llegar a tu perfil.</li>
+          <li>El link de reseñas lo pones tú.</li>
+          <li>Un link de Google para cada sucursal.</li>
+        </ul>
+      </article>
     </div>
   </div>
-</section>`);
+</section>
+
+<section class="l-sec" id="panel" aria-labelledby="t-panel">
+  <header class="l-cabeza" data-revelar>
+    <p class="l-ceja">Tu panel</p>
+    <h2 id="t-panel" class="l-titulo">Todo tu negocio.<span>En un vistazo.</span></h2>
+  </header>
+  <div class="l-bento">
+    <article class="l-b l-b-stats" data-revelar>
+      <div class="l-b-texto">
+        <span class="l-b-ico">${icoP('grafica')}</span>
+        <h3>Estadísticas que se entienden</h3>
+        <p>Cuántos entran, cuántos califican y cuántos se van a Google. Por QR, por tarjeta NFC o por link, y a qué hora hay más movimiento.</p>
+      </div>
+      <div class="l-b-vis l-vis-stats" aria-hidden="true">
+        <span class="l-anillo"><i></i></span>
+        <span class="l-origenes"><span>${icono('qr')}<i style="--w:78%"></i></span><span>${icono('nfc')}<i style="--w:46%"></i></span><span>${icono('link')}<i style="--w:28%"></i></span></span>
+        <span class="l-semana">${[38, 52, 44, 60, 88, 100, 70].map((h, i) => `<i style="--h:${h}%;--n:${i}"${h === 100 ? ' class="pico"' : ''}></i>`).join('')}</span>
+      </div>
+    </article>
+    <article class="l-b l-b-quejas" data-revelar>
+      <span class="l-b-ico">${icoP('correo')}</span>
+      <h3>Bandeja de quejas</h3>
+      <p>Pendientes y atendidas, con su WhatsApp, su correo o su teléfono a un toque.</p>
+      <div class="l-filas" aria-hidden="true">
+        <span><i></i><b></b><em class="urgente">URGENTE</em></span>
+        <span><i></i><b></b><em class="pill">Pendiente</em></span>
+        <span><i></i><b></b><em class="pill ok">Atendida</em></span>
+      </div>
+    </article>
+    <article class="l-b l-b-marca" data-revelar data-marca-demo style="--marca:#0071e3">
+      <span class="l-b-ico">${icoP('imagen')}</span>
+      <h3>Con tu marca</h3>
+      <p>Tu logo, tu banner y tus colores en la página que ve tu cliente.</p>
+      <div class="l-colores" role="group" aria-label="Prueba un color de marca">
+        ${[['#0071e3', 'Azul'], ['#1e7b34', 'Verde'], ['#c2410c', 'Terracota'], ['#1d1d1f', 'Negro']].map(([c, t], i) =>
+          `<button type="button" data-color="${c}" style="--c:${c}" aria-label="${t}" aria-pressed="${i === 0}"></button>`).join('')}
+      </div>
+      <span class="l-mini-tel" aria-hidden="true"><i></i><b></b><span>${ESTRELLA().repeat(5)}</span><em></em></span>
+    </article>
+    <article class="l-b l-b-locales" data-revelar>
+      <span class="l-b-ico">${icoP('capas')}</span>
+      <h3>Varios locales</h3>
+      <p>Un negocio por sucursal, cada uno con su link de Google. Duplica uno para otro local sin volver a subir el logo.</p>
+      <span class="l-pila" aria-hidden="true"><i></i><i></i><i></i></span>
+    </article>
+    <article class="l-b l-b-archivos" data-revelar>
+      <span class="l-b-ico">${icoP('descarga')}</span>
+      <h3>QR, NFC y CSV</h3>
+      <p>Descarga tu QR en PNG, graba tu link en tarjetas NFC y exporta tus quejas para abrirlas en Excel.</p>
+    </article>
+    <article class="l-b l-b-avisos" data-revelar>
+      <span class="l-b-ico">${icoP('campana')}</span>
+      <h3>Avisos al instante</h3>
+      <p>Cada queja llega al correo de tu cuenta y, si quieres, a uno más: tu encargado o tu socio.</p>
+    </article>
+  </div>
+</section>
+
+<section class="l-sec l-confianza" aria-labelledby="t-confianza">
+  <header class="l-cabeza" data-revelar>
+    <p class="l-ceja">Confianza</p>
+    <h2 id="t-confianza" class="l-titulo">Hecho para que duermas tranquilo.</h2>
+  </header>
+  <div class="l-confianza-grid">
+    <article data-revelar>${icoP('candado', 26)}<h3>Nadie desvía tus quejas</h3><p>Siempre llegan al correo de tu cuenta. Ni un empleado con acceso al panel puede cambiarlo.</p></article>
+    <article data-revelar>${icoP('ojo', 26)}<h3>La privacidad de tus clientes</h3><p>Aviso de privacidad con derechos ARCO. Los datos de salud solo se usan con su consentimiento.</p></article>
+    <article data-revelar>${icoP('escudo', 26)}<h3>Acceso protegido</h3><p>Si alguien intenta entrar probando contraseñas, el sistema lo frena solo.</p></article>
+    <article data-revelar>${icoP('estrella', 26)}<h3>Discreto, siempre</h3><p>Si una cuenta se pausa, su QR muestra un aviso neutral. Nunca menciona pagos frente a tus clientes.</p></article>
+  </div>
+</section>
+
+<section class="l-sec l-planes" id="planes" aria-labelledby="t-planes">
+  <header class="l-cabeza" data-revelar>
+    <p class="l-ceja">Planes</p>
+    <h2 id="t-planes" class="l-titulo">Del primer local<span>a toda la cadena.</span></h2>
+    <p class="l-lead">Paga cada mes, cada 3 meses o una vez al año. Te avisamos por correo antes de que venza.</p>
+  </header>
+  <div class="l-planes-grid">${planes}</div>
+  <p class="l-planes-nota" data-revelar>Todos los planes incluyen la encuesta con tu marca, QR y NFC, bandeja de quejas, estadísticas y soporte.</p>
+</section>
+
+<section class="l-final" aria-labelledby="t-final">
+  <div class="l-final-int" data-revelar>
+    ${logo3d(72)}
+    <h2 id="t-final" class="l-display chico">Cada estrella cuenta.</h2>
+    <p class="l-lead">Empieza a recibir más reseñas en Google y entérate de lo que hay que mejorar.</p>
+    <div class="l-botones centro">
+      ${aContacto('primario grande')}
+      ${contacto.href !== '/entrar' ? '<a class="secundario grande" href="/entrar">Entrar al panel</a>' : ''}
+    </div>
+  </div>
+</section>
+
+<footer class="l-pie">
+  <span class="marca">${logo3d(26)}<span class="marca-texto">ReviewMe<small>by StarTap</small></span></span>
+  <nav aria-label="Enlaces del pie">
+    <a href="/privacidad">Aviso de privacidad</a>
+    ${sop.email ? `<a href="mailto:${esc(sop.email)}">${esc(sop.email)}</a>` : ''}
+    <a href="/entrar">Entrar</a>
+  </nav>
+  <small>© ${new Date().getFullYear()} StarTap</small>
+</footer>
+</div>`, [], {
+    head: `<link rel="stylesheet" href="/portada.css?v=${VERSION}">`,
+    indexable: true,
+    descripcion: `Más reseñas de ${altas} estrellas en Google y las quejas directo a tu correo. Encuesta con tu marca por QR o NFC, bandeja de quejas y estadísticas para tu negocio.`,
+    anclas: '<a class="menu-item ancla" href="#como"><span>Cómo funciona</span></a><a class="menu-item ancla" href="#panel"><span>Panel</span></a><a class="menu-item ancla" href="#planes"><span>Planes</span></a>',
+  });
 }
 
 module.exports = { entrar, registro, cuenta, inicio, formNegocio, negocio, queja, adminClientes, adminCliente, adminNueva, soporte, adminSoporte, portada, suspendida, fechaCorta };

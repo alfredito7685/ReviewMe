@@ -20,6 +20,21 @@ const revisar = async () => {
   if (r.enviados || r.fallidos) console.log(`Reintento de avisos: ${r.enviados} enviados, ${r.fallidos} fallidos`);
 };
 setTimeout(revisar, 30e3);
+
+// Una vez al arrancar: reduce los logos y banners que se subieron antes de que existiera la optimización.
+// Las que ya están optimizadas se saltan, así que en los siguientes arranques casi no hace nada.
+setTimeout(async () => {
+  const path = require('path');
+  const { optimizar } = require('./lib/imagenes');
+  let n = 0;
+  try {
+    for (const { logo, banner } of require('./db').imagenesNegocios()) {
+      if (logo && await optimizar(path.join(config.uploadsDir, path.basename(logo)), 'logo')) n++;
+      if (banner && await optimizar(path.join(config.uploadsDir, path.basename(banner)), 'banner')) n++;
+    }
+  } catch (e) { console.error('Error optimizando imágenes:', e.message); }
+  if (n) console.log(`Imágenes optimizadas: ${n}`);
+}, 10e3).unref();
 setInterval(revisar, 60 * 60e3);
 
 // Apagado limpio: Railway manda SIGTERM al reemplazar el servidor en cada actualización.
