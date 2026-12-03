@@ -10,6 +10,7 @@
   // ---------- Comportamiento de cada página (se vuelve a ejecutar después de cada cambio) ----------
   function iniciar(raiz) {
     pintarBoton();
+    iniciarPestanas(raiz);
     iniciarPortada(raiz);
 
     // Soporte: las opciones de pago solo se ven con el tema "Pagos y suscripción"
@@ -90,9 +91,8 @@
     );
   }
 
-  // ---------- Movimiento: luz que sigue al cursor, inclinación del teléfono y botones magnéticos ----------
+  // ---------- Movimiento: luz en tarjetas, estrella de cristal que sigue al cursor y botones magnéticos ----------
   const sinMovimiento = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const punteroFino = () => !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
   let cuadro = 0, ultimo = null;
   document.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;
@@ -101,128 +101,174 @@
     cuadro = requestAnimationFrame(() => {
       cuadro = 0;
       const ev = ultimo;
-      // Luz en tarjetas: posición del cursor dentro de la tarjeta
-      const t = ev.target.closest?.('a.tarjeta, .l-b');
+      const t = ev.target.closest?.('a.tarjeta');
       if (t) {
         const r = t.getBoundingClientRect();
         t.style.setProperty('--mx', `${ev.clientX - r.left}px`);
         t.style.setProperty('--my', `${ev.clientY - r.top}px`);
       }
       if (sinMovimiento()) return;
-      // Teléfono de la portada: se inclina un poco y las etiquetas flotan a distintas profundidades
-      const demo = document.querySelector('[data-demo]');
-      if (demo) {
-        const r = demo.getBoundingClientRect();
-        if (r.bottom > 0 && r.top < innerHeight) {
-          const x = Math.max(-1, Math.min(1, (ev.clientX - (r.left + r.width / 2)) / (innerWidth / 2)));
-          const y = Math.max(-1, Math.min(1, (ev.clientY - (r.top + r.height / 2)) / (innerHeight / 2)));
-          demo.style.setProperty('--px', x.toFixed(3));
-          demo.style.setProperty('--py', y.toFixed(3));
-          const tel = demo.querySelector('[data-tilt]');
-          tel?.style.setProperty('--ry', `${(x * 12).toFixed(2)}deg`);
-          tel?.style.setProperty('--rx', `${(-y * 8).toFixed(2)}deg`);
-        }
+      const h = document.querySelector('[data-escena-cursor]');
+      if (h && h.getBoundingClientRect().bottom > 0) {
+        h.style.setProperty('--lx', ((ev.clientX / innerWidth) * 2 - 1).toFixed(3));
+        h.style.setProperty('--ly', ((ev.clientY / innerHeight) * 2 - 1).toFixed(3));
       }
-      // Botones magnéticos: se acercan unos pixeles al cursor
       document.querySelectorAll('[data-magnetico]').forEach((b) => {
         const r = b.getBoundingClientRect();
         const dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2);
-        const cerca = Math.abs(dx) < r.width / 2 + 24 && Math.abs(dy) < r.height / 2 + 24;
-        b.style.translate = cerca ? `${(dx * 0.18).toFixed(1)}px ${(dy * 0.28).toFixed(1)}px` : '';
+        const cerca = Math.abs(dx) < r.width / 2 + 20 && Math.abs(dy) < r.height / 2 + 20;
+        b.style.translate = cerca ? `${(dx * 0.16).toFixed(1)}px ${(dy * 0.26).toFixed(1)}px` : '';
       });
     });
   }, { passive: true });
 
-  // ---------- Portada: aparición al bajar, línea de pasos, demostración y colores de marca ----------
+  // Indicador deslizante de un grupo de pestañas: se coloca bajo el elemento activo
+  function colocar(grupo, activo, indicador) {
+    if (!grupo || !activo || !indicador) return;
+    const g = grupo.getBoundingClientRect(), a = activo.getBoundingClientRect();
+    grupo.style.setProperty('--x', `${a.left - g.left}px`);
+    grupo.style.setProperty('--w', `${a.width}px`);
+    indicador.style.setProperty('--x', `${a.left - g.left}px`);
+    indicador.style.setProperty('--w', `${a.width}px`);
+    grupo.classList.add('listo');
+  }
+  function iniciarPestanas(raiz) {
+    const nav = raiz.querySelector('.app .lateral');
+    if (!nav) return;
+    const ind = nav.querySelector('.indicador');
+    const activo = nav.querySelector('.menu-item.activo');
+    if (!activo) { ind && (ind.style.opacity = '0'); return; }
+    // Primera colocación sin animación; después se desliza
+    ind.style.transition = 'none';
+    colocar(nav, activo, ind);
+    requestAnimationFrame(() => { ind.style.transition = ''; });
+    // Al tocar otra pestaña, el indicador se mueve de inmediato (antes de que cargue la página)
+    nav.querySelectorAll('.menu-item').forEach((a) => a.addEventListener('click', () => colocar(nav, a, ind)));
+    document.fonts?.ready.then(() => nav.isConnected && colocar(nav, nav.querySelector('.menu-item.activo'), ind));
+  }
+  window.addEventListener('resize', () => {
+    const nav = document.querySelector('.app .lateral');
+    colocar(nav, nav?.querySelector('.menu-item.activo'), nav?.querySelector('.indicador'));
+    const sel = document.querySelector('.selector');
+    colocar(sel, sel?.querySelector('[aria-selected="true"]'), sel?.querySelector('.selector-ind'));
+  });
+
+  // ---------- Portada ----------
   function iniciarPortada(raiz) {
     const portada = raiz.querySelector('.l');
     if (!portada) return;
     const quieto = sinMovimiento();
+    const alScroll = [];
+    let pend = false;
+    const correr = () => { pend = false; if (!portada.isConnected) return window.removeEventListener('scroll', programar); alScroll.forEach((f) => f()); };
+    const programar = () => { if (!pend) { pend = true; requestAnimationFrame(correr); } };
 
-    // Aparición progresiva (con un pequeño escalonado entre hermanos)
+    // Aparición progresiva con escalonado entre hermanos
     const revelar = [...portada.querySelectorAll('[data-revelar]')];
     revelar.forEach((el) => {
       const hermanos = [...el.parentElement.children].filter((x) => x.hasAttribute('data-revelar'));
-      el.style.setProperty('--d', `${Math.min(hermanos.indexOf(el), 5) * 0.08}s`);
+      el.style.setProperty('--d', `${Math.min(hermanos.indexOf(el), 5) * 0.07}s`);
     });
     if (quieto || !('IntersectionObserver' in window)) revelar.forEach((el) => el.classList.add('visto'));
     else {
-      const io = new IntersectionObserver((entradas) => entradas.forEach((en) => {
-        if (en.isIntersecting) { en.target.classList.add('visto'); io.unobserve(en.target); }
-      }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+      const io = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('visto'); io.unobserve(en.target); } }),
+        { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
       revelar.forEach((el) => io.observe(el));
     }
 
-    // Línea que une los pasos: se llena según cuánto has bajado
-    const pasos = portada.querySelector('[data-avance]');
-    if (pasos) {
+    // Barra: se esconde al bajar y vuelve al subir
+    const barra = document.querySelector('.barra-sup.publica');
+    let yPrev = scrollY;
+    alScroll.push(() => {
+      const y = scrollY;
+      barra?.classList.toggle('escondida', y > 240 && y > yPrev + 2);
+      if (y < yPrev - 2 || y < 240) barra?.classList.remove('escondida');
+      yPrev = y;
+    });
+
+    // Historia fija: el avance del scroll elige el capítulo (1, 2 o 3) y gira el teléfono
+    const hist = portada.querySelector('[data-historia]');
+    if (hist) {
       const medir = () => {
-        if (!pasos.isConnected) return window.removeEventListener('scroll', alBajar);
-        const r = pasos.getBoundingClientRect();
-        const p = quieto ? 1 : Math.max(0, Math.min(1, (innerHeight * 0.75 - r.top) / (r.height || 1)));
-        pasos.style.setProperty('--avance', p.toFixed(3));
+        const r = hist.getBoundingClientRect();
+        const total = r.height - innerHeight;
+        const p = total > 0 ? Math.max(0, Math.min(1, -r.top / total)) : 1;
+        hist.style.setProperty('--avance', p.toFixed(3));
+        const paso = String(p < 0.34 ? 1 : p < 0.67 ? 2 : 3);
+        if (hist.dataset.paso !== paso) hist.dataset.paso = paso;
       };
-      let pend = false;
-      const alBajar = () => { if (!pend) { pend = true; requestAnimationFrame(() => { pend = false; medir(); }); } };
-      window.addEventListener('scroll', alBajar, { passive: true });
+      alScroll.push(medir);
       medir();
     }
 
-    // Demostración: tocar una estrella muestra a dónde iría el cliente. Sola, se reproduce en bucle hasta que la tocas.
-    const demo = portada.querySelector('[data-demo]');
-    if (demo) {
-      const min = Number(demo.dataset.min) || 4;
-      const botones = [...demo.querySelectorAll('[data-estrellas]')];
-      const vistas = [...demo.querySelectorAll('[data-vista]')];
-      const anuncio = demo.querySelector('[data-demo-anuncio]');
-      let timers = [], tocado = false;
-      const limpiar = () => { timers.forEach(clearTimeout); timers = []; };
-      const luego = (ms, fn) => timers.push(setTimeout(() => demo.isConnected ? fn() : limpiar(), ms));
-      const marcar = (n) => botones.forEach((b, i) => b.classList.toggle('on', i < n));
-      const mostrar = (vista, n) => {
-        vistas.forEach((v) => { v.hidden = v.dataset.vista !== vista; });
-        if (vista === 'calificar') { delete demo.dataset.estado; marcar(n || 0); }
-        else demo.dataset.estado = vista;
+    // Ventana del panel: llega inclinada y se endereza al acercarse al centro
+    const inclinar = portada.querySelector('[data-inclinar]');
+    if (inclinar && !quieto) {
+      const medir = () => {
+        const r = inclinar.getBoundingClientRect();
+        const p = Math.max(0, Math.min(1, (r.top - innerHeight * 0.18) / (innerHeight * 0.7)));
+        inclinar.style.setProperty('--inclina', p.toFixed(3));
       };
-      const elegir = (n, deUsuario) => {
-        marcar(n);
-        const destino = n >= min ? 'google' : 'queja';
-        if (deUsuario && anuncio) anuncio.textContent = destino === 'google'
-          ? `${n} estrellas: el cliente va directo a tu perfil de Google.` : `${n} estrella${n > 1 ? 's' : ''}: el cliente te cuenta qué pasó, en privado.`;
-        luego(deUsuario ? 260 : 380, () => mostrar(destino));
-      };
-      botones.forEach((b) => b.addEventListener('click', () => {
-        tocado = true; limpiar();
-        elegir(Number(b.dataset.estrellas), true);
-        luego(3400, () => mostrar('calificar'));
-      }));
-      demo.addEventListener('click', (e) => {
-        if (!e.target.closest('[data-estrellas]') && demo.dataset.estado) { limpiar(); mostrar('calificar'); }
-      });
-      // Bucle automático: 5★ → Google, luego 2★ → queja
-      const bucle = () => {
-        if (tocado || quieto) return;
-        const paso = (n, ms) => { for (let i = 1; i <= n; i++) luego(ms + i * 140, () => marcar(i)); luego(ms + n * 140 + 200, () => elegir(n)); };
-        paso(5, 900);
-        luego(4600, () => mostrar('calificar'));
-        paso(2, 5600);
-        luego(9300, () => mostrar('calificar'));
-        luego(10200, bucle);
-      };
+      alScroll.push(medir);
+      medir();
+    } else inclinar?.style.setProperty('--inclina', '0');
+
+    window.addEventListener('scroll', programar, { passive: true });
+
+    // Comparador: el rango (teclado y lectores) y arrastrar con el dedo o el mouse
+    const comp = portada.querySelector('[data-comparador]');
+    if (comp) {
+      const rango = comp.querySelector('[data-comparador-rango]');
+      const fijar = (v) => { comp.style.setProperty('--corte', `${v}%`); rango.value = v; };
+      rango.addEventListener('input', () => fijar(rango.value));
+      let arrastrando = false;
+      const mover = (x) => { const r = comp.getBoundingClientRect(); fijar(Math.round(Math.max(5, Math.min(95, ((x - r.left) / r.width) * 100)))); };
+      comp.addEventListener('pointerdown', (e) => { arrastrando = true; comp.setPointerCapture?.(e.pointerId); mover(e.clientX); });
+      comp.addEventListener('pointermove', (e) => { if (arrastrando) mover(e.clientX); });
+      ['pointerup', 'pointercancel'].forEach((t) => comp.addEventListener(t, () => { arrastrando = false; }));
+      // Una pequeña "invitación" a arrastrar la primera vez que aparece
       if (!quieto && 'IntersectionObserver' in window) {
-        let corriendo = false;
-        new IntersectionObserver(([en]) => {
-          if (en.isIntersecting && !corriendo && !tocado) { corriendo = true; bucle(); }
-          else if (!en.isIntersecting && corriendo) { corriendo = false; limpiar(); mostrar('calificar'); }
-        }, { threshold: 0.4 }).observe(demo);
+        const io = new IntersectionObserver(([en]) => {
+          if (!en.isIntersecting) return;
+          io.disconnect();
+          let t0 = null;
+          const anim = (t) => { t0 ??= t; const k = Math.min(1, (t - t0) / 1600); if (arrastrando) return; fijar(Math.round(50 + Math.sin(k * Math.PI * 2) * 14 * (1 - k))); if (k < 1) requestAnimationFrame(anim); };
+          setTimeout(() => requestAnimationFrame(anim), 500);
+        }, { threshold: 0.6 });
+        io.observe(comp);
       }
     }
 
-    // Colores de marca de muestra
-    portada.querySelectorAll('[data-marca-demo]').forEach((caja) => caja.querySelectorAll('[data-color]').forEach((b) => b.addEventListener('click', () => {
-      caja.style.setProperty('--marca', b.dataset.color);
-      caja.querySelectorAll('[data-color]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    })));
+    // Planes: pestañas accesibles (flechas del teclado) con indicador deslizante
+    const sel = portada.querySelector('.selector');
+    if (sel) {
+      const tabs = [...sel.querySelectorAll('[role=tab]')];
+      const ind = sel.querySelector('.selector-ind');
+      const elegir = (tab, foco) => {
+        tabs.forEach((t) => {
+          const si = t === tab;
+          t.setAttribute('aria-selected', String(si));
+          t.tabIndex = si ? 0 : -1;
+          const panel = document.getElementById(t.getAttribute('aria-controls'));
+          if (panel) si ? panel.removeAttribute('data-oculto') : panel.setAttribute('data-oculto', '');
+        });
+        colocar(sel, tab, ind);
+        if (foco) tab.focus();
+      };
+      tabs.forEach((t, i) => {
+        t.addEventListener('click', () => elegir(t));
+        t.addEventListener('keydown', (e) => {
+          const j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+          if (j === null) return;
+          e.preventDefault();
+          elegir(tabs[(j + tabs.length) % tabs.length], true);
+        });
+      });
+      ind.style.transition = 'none';
+      colocar(sel, sel.querySelector('[aria-selected="true"]'), ind);
+      requestAnimationFrame(() => { ind.style.transition = ''; });
+      document.fonts?.ready.then(() => colocar(sel, sel.querySelector('[aria-selected="true"]'), ind));
+    }
   }
 
   // ---------- Modo claro / oscuro ----------

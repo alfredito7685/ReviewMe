@@ -30,8 +30,8 @@ const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now())).slice
 const fuente = (familia, archivo) =>
   `@font-face{font-family:"${familia}";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/${archivo}.woff2?v=${VERSION}) format("woff2")}`;
 const precarga = (archivo) => `<link rel="preload" href="/fonts/${archivo}.woff2?v=${VERSION}" as="font" type="font/woff2" crossorigin>`;
-// Una sola familia (Inter variable): todos los grosores en un archivo de 48 KB.
-const fuentes = () => `${precarga('inter')}<style>${fuente('Inter', 'inter')}</style>`;
+// Geist (texto) y Geist Mono (etiquetas y cifras): variables y recortadas a caracteres latinos (32 KB + 20 KB).
+const fuentes = () => `${precarga('geist')}<style>${fuente('Geist', 'geist')}${fuente('Geist Mono', 'geist-mono')}</style>`;
 
 // indexable: solo la portada puede aparecer en Google; el panel y las encuestas de cada negocio no.
 function documento({ titulo, css, cuerpo, bodyAttrs = '', scripts = [], head = '', indexable = false, descripcion = '', colorTema = '' }) {

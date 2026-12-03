@@ -44,8 +44,11 @@ function bloqueContacto(v, campos, campoTel) {
   </fieldset>`;
 }
 
+// Portada de marca del negocio: su banner (o un degradado con sus colores) a todo lo ancho, detrás de la hoja
+const cubierta = (n) => `<div class="cubierta${n.banner ? ' con-imagen' : ''}" aria-hidden="true">${n.banner ? `<img src="/uploads/${esc(n.banner)}" alt="" fetchpriority="high">` : ''}</div>`;
+
 function pagina(n, titulo, cuerpo, scripts) {
-  return documento({ titulo: `${titulo} · ${n.nombre}${n.local ? ` · ${n.local}` : ''}`, css: 'embudo.css', bodyAttrs: marca(n), cuerpo, scripts });
+  return documento({ titulo: `${titulo} · ${n.nombre}${n.local ? ` · ${n.local}` : ''}`, css: 'embudo.css', bodyAttrs: marca(n), cuerpo: cubierta(n) + cuerpo, scripts });
 }
 
 // ---------- Página 4: calificar con estrellas ----------
@@ -54,8 +57,8 @@ function estrellas(n, { error } = {}) {
     `<label for="e${i}"><span class="s" aria-hidden="true">★</span><span class="num">${i}</span><span class="sr">${i} estrella${i > 1 ? 's' : ''}</span></label>`).join('');
   return pagina(n, '¿Cómo fue tu experiencia?', `
 <main class="embudo">
-  <div class="marco${n.banner ? ' con-banner' : ''}">
-    ${n.banner ? `<div class="portada"><img src="/uploads/${esc(n.banner)}" alt="" fetchpriority="high"></div>` : ''}
+  <div class="marco">
+    <span class="agarre" aria-hidden="true"></span>
     ${logoImg(n)}
     ${n.local ? `<p class="local-encuesta">${esc(n.local)}</p>` : ''}
     <p class="saludo">¡Gracias por tu preferencia!</p>
