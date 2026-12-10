@@ -305,6 +305,10 @@ router.post('/admin/usuarios/:id/estadisticas-a-cero', ...soloAdmin, verificarCs
   }
   const { fotos, cuenta } = db.reiniciarEstadisticas(u.id);
   fotos.forEach((f) => borrarArchivo(f.nombre, f.privado));
+  // Links que quedaron con el nombre provisional de una copia ("...-nuevo-local") toman el nombre real del local
+  for (const n of db.negociosDeUsuario(u.id)) {
+    if (/-nuevo-local(-\d+)?$/.test(n.slug) && n.local && n.local !== 'Nuevo local') db.renombrarSlug(n.id, `${n.nombre} ${n.local}`);
+  }
   res.send(vistaCliente(req, u, { ok: `Estadísticas en 0: se borraron ${cuenta.visitas} registros de visitas, ${cuenta.calificaciones} calificaciones y ${cuenta.quejas} quejas.` }));
 });
 

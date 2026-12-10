@@ -433,3 +433,21 @@ test('el admin pone en 0 las estadísticas de una cuenta (pide escribir su corre
   // La cuenta y sus negocios siguen
   assert.ok(db.negociosDeUsuario(u.id).length >= 1);
 });
+
+test('al poner en 0, un link provisional "-nuevo-local" toma el nombre real del local', async () => {
+  const u = db.usuarioPorEmail('dueno@ejemplo.com');
+  const n = db.negociosDeUsuario(u.id)[0];
+  const csrfD = await dueno.csrf('/panel');
+  const r = await dueno.form(`/panel/negocios/${n.id}/duplicar`, { _csrf: csrfD });
+  const id = Number((r.headers.get('location') || '').match(/negocios\/(\d+)/)?.[1]);
+  if (!id) return; // el plan no permite más negocios en esta prueba
+  const copia = db.negocioPorId(id);
+  assert.match(copia.slug, /nuevo-local/);
+  await nuevaCalificacion(copia.slug, 4); // ya tiene uso: al editarla no cambia su link
+  const c2 = await dueno.csrf(`/panel/negocios/${id}/editar`);
+  await dueno.form(`/panel/negocios/${id}`, { _csrf: c2, nombre: copia.nombre, local: 'Plaza Diamante', google_url: copia.google_url, tipo_encuesta: copia.tipo_encuesta });
+  assert.match(db.negocioPorId(id).slug, /nuevo-local/);
+  const csrf = await admin.csrf(`/admin/clientes/${u.id}`);
+  await admin.form(`/admin/usuarios/${u.id}/estadisticas-a-cero`, { _csrf: csrf, confirmar: 'dueno@ejemplo.com' });
+  assert.match(db.negocioPorId(id).slug, /plaza-diamante$/);
+});
