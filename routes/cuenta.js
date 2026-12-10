@@ -283,6 +283,31 @@ router.post('/admin/usuarios/:id/eliminar', ...soloAdmin, verificarCsrf, async (
   res.send(views.adminClientes(req, clientes(), { stats: db.estadisticas(), ok: `Se eliminó la cuenta de ${u.nombre} (${u.email}) con todos sus datos.${aviso}` }));
 });
 
+// Correo fijo de quejas de la cuenta (ej. el del gerente general). Vacío = el correo con el que entra.
+router.post('/admin/usuarios/:id/correo-quejas', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  const correo = String(req.body.correo_quejas || '').trim().toLowerCase();
+  if (correo && !CORREO_RE.test(correo)) {
+    return res.status(400).send(vistaCliente(req, u, { errores: ['Ese correo no es válido. No se cambió nada.'] }));
+  }
+  db.fijarCorreoQuejas(u.id, correo);
+  const n = db.negociosDeUsuario(u.id).length;
+  res.send(vistaCliente(req, u, { ok: `Listo: las quejas de ${n === 1 ? 'su negocio' : `sus ${n} negocios`} llegan siempre a ${correo || u.email}, más el correo adicional de cada uno.` }));
+});
+
+// Poner en 0 visitas, calificaciones y quejas de todos sus negocios (no toca la cuenta ni los negocios)
+router.post('/admin/usuarios/:id/estadisticas-a-cero', ...soloAdmin, verificarCsrf, (req, res) => {
+  const u = clienteDe(req);
+  if (!u) return res.redirect(303, '/admin');
+  if (String(req.body.confirmar || '').trim().toLowerCase() !== u.email) {
+    return res.status(400).send(vistaCliente(req, u, { errores: ['Para ponerlas en 0, escribe exactamente su correo. No se borró nada.'] }));
+  }
+  const { fotos, cuenta } = db.reiniciarEstadisticas(u.id);
+  fotos.forEach((f) => borrarArchivo(f.nombre, f.privado));
+  res.send(vistaCliente(req, u, { ok: `Estadísticas en 0: se borraron ${cuenta.visitas} registros de visitas, ${cuenta.calificaciones} calificaciones y ${cuenta.quejas} quejas.` }));
+});
+
 router.post('/admin/usuarios/:id/plan', ...soloAdmin, verificarCsrf, (req, res) => {
   const u = clienteDe(req);
   if (!u) return res.redirect(303, '/admin');

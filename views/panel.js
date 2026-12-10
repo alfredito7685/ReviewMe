@@ -320,7 +320,7 @@ ${negocios.length ? `<div class="rejilla">${negocios.map((n) => `
 // ---------- Crear / editar negocio (página 9) ----------
 function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
   const c = (campo, def) => esc(n[campo] || def);
-  const dueno = req.usuario.email;
+  const dueno = correos.fijoDe(req.usuario);
   const extra = n.correo2 !== undefined ? n.correo2 : correos.extraDe(n.correo, dueno);
   const color = (campo, def, etiqueta) =>
     `<label class="color"><input type="color" name="${campo}" value="${c(campo, def)}"><span>${etiqueta}</span></label>`;
@@ -371,7 +371,7 @@ function formNegocio(req, { negocio: n = {}, errores: e = [], nuevo }) {
   <aside class="ayuda-lateral" aria-label="Ayuda">
     <div class="ayuda-bloque">
       <h3>${icono('correo')} ¿A quién le llegan las quejas?</h3>
-      <p>Siempre al <b>correo de tu cuenta</b> (${esc(dueno)}). Está fijo para que nadie, ni un empleado con acceso al panel, pueda desviar las quejas.</p>
+      <p>Siempre al <b>correo fijo de tu cuenta</b> (${esc(dueno)}). Está fijo para que nadie, ni un empleado con acceso al panel, pueda desviar las quejas. Si hay que cambiarlo, pídelo en Soporte.</p>
       <p>Si quieres, agrega <b>un correo más</b> (un encargado o socio). Los dos reciben el mismo aviso al mismo tiempo.</p>
     </div>
     <div class="ayuda-bloque">
@@ -678,7 +678,17 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
       <span class="dato"><b>${x.calificaciones}</b><small>calificaciones</small></span>
       <span class="dato">${promedioColor(x.promedio, '★')}<small>promedio</small></span>
       <span class="dato"><b class="${x.pendientes ? 'rojo' : ''}">${x.pendientes}</b><small>quejas pendientes</small></span>
+      <span class="correos-negocio">${icono('correo')} ${esc(correos.texto(x.correo))}</span>
     </div>`).join('')}</div>` : '<p class="nota">Todavía no crea ningún negocio.</p>'}
+</section>
+<section class="tarjeta">
+  <h2>Correo fijo de quejas</h2>
+  <p class="nota">Todas sus quejas llegan siempre a este correo, en todos sus negocios. El cliente no lo puede cambiar; cada negocio puede tener además 1 correo adicional (por ejemplo, el de esa sucursal).</p>
+  <form class="fila-form" method="post" action="/admin/usuarios/${u.id}/correo-quejas">${csrf(req)}
+    <label>Correo fijo<input type="email" name="correo_quejas" maxlength="150" value="${esc(u.correo_quejas || '')}" placeholder="${esc(u.email)} (el de su cuenta)"></label>
+    <button class="secundario">Guardar correo</button>
+  </form>
+  <p class="nota">Ahora: <b>${esc(correos.fijoDe(u))}</b>${u.correo_quejas ? '' : ' (el correo con el que entra)'}. Déjalo vacío para usar el de su cuenta.</p>
 </section>
 <section class="tarjeta zona-peligro">
   <h2>Suspender o eliminar</h2>
@@ -690,6 +700,16 @@ ${errores(e)}${ok ? `<p class="ok">${esc(ok)}</p>` : ''}
       <form method="post" action="/admin/usuarios/${u.id}/suspender">${csrf(req)}<input type="hidden" name="suspender" value="${u.suspendido ? '0' : '1'}">
         <label class="check"><input type="checkbox" name="avisar" value="1" checked> Avisarle por correo <small>(gasta 1 correo de Resend)</small></label>
         <button class="${u.suspendido ? 'primario' : 'secundario aviso-btn'}">${u.suspendido ? 'Reactivar cuenta' : 'Suspender cuenta'}</button></form>
+    </div>
+    <div>
+      <b>Poner estadísticas en 0</b>
+      <p class="nota">Borra visitas, calificaciones y quejas de ${negocios.length === 1 ? 'su negocio' : `sus ${negocios.length} negocios`}. La cuenta, los negocios, sus links y QR siguen igual. <b>No se puede deshacer.</b></p>
+      <details class="mas peligro">
+        <summary>Poner en 0…</summary>
+        <form method="post" action="/admin/usuarios/${u.id}/estadisticas-a-cero">${csrf(req)}
+          <label>Para confirmar, escribe su correo: <b>${esc(u.email)}</b><input name="confirmar" autocomplete="off" required></label>
+          <button class="peligro-btn">Borrar estadísticas</button></form>
+      </details>
     </div>
     <div>
       <b>Eliminar cuenta</b>

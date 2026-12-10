@@ -108,11 +108,13 @@ const colSoporte = db.prepare('PRAGMA table_info(soporte)').all().map((c) => c.n
 for (const col of ['periodo', 'plan', 'respuesta', 'respondido_en', 'motivo', 'cuando']) if (!colSoporte.includes(col)) db.exec(`ALTER TABLE soporte ADD COLUMN ${col} TEXT`);
 // suspendido: suspensión manual del admin (independiente del pago)
 if (!colUsuarios.includes('suspendido')) db.exec('ALTER TABLE usuarios ADD COLUMN suspendido INTEGER NOT NULL DEFAULT 0');
-// Quejas: el primer correo siempre es el de la cuenta del dueño, más 1 opcional (antes se podían poner 3 cualquiera)
+// Correo fijo para quejas que pone el admin (ej. el del gerente general). NULL = el correo de la cuenta.
+if (!colUsuarios.includes('correo_quejas')) db.exec('ALTER TABLE usuarios ADD COLUMN correo_quejas TEXT');
+// Quejas: el primer correo siempre es el fijo de la cuenta, más 1 opcional (antes se podían poner 3 cualquiera)
 {
   const { armar } = require('./lib/correos');
   const upd = db.prepare('UPDATE negocios SET correo = ? WHERE id = ?');
-  for (const n of db.prepare('SELECT n.id, n.correo, u.email FROM negocios n JOIN usuarios u ON u.id = n.usuario_id').all()) {
+  for (const n of db.prepare('SELECT n.id, n.correo, COALESCE(u.correo_quejas, u.email) AS email FROM negocios n JOIN usuarios u ON u.id = n.usuario_id').all()) {
     const nuevo = armar(n.email, n.correo);
     if (nuevo !== n.correo) upd.run(nuevo, n.id);
   }
@@ -158,6 +160,45 @@ module.exports = {
     }
     q('DELETE FROM usuarios WHERE id = ?').run(id);
     return archivos;
+  },
+  // Cambia el correo fijo de quejas de una cuenta y lo aplica a todos sus negocios (conserva el adicional de cada uno)
+  fijarCorreoQuejas(id, correo) {
+    const correos = require('./lib/correos');
+    const u = q('SELECT * FROM usuarios WHERE id = ?').get(id);
+    const anterior = correos.fijoDe(u);
+    const valor = correo && correo !== u.email ? correo : null;
+    const nuevo = correos.fijoDe({ ...u, correo_quejas: valor });
+    db.exec('BEGIN');
+    try {
+      q('UPDATE usuarios SET correo_quejas = ? WHERE id = ?').run(valor, id);
+      for (const n of q('SELECT id, correo FROM negocios WHERE usuario_id = ?').all(id)) {
+        q('UPDATE negocios SET correo = ? WHERE id = ?').run(correos.armar(nuevo, correos.extraDe(n.correo, anterior)), n.id);
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  },
+  // Pone en 0 visitas, calificaciones y quejas de todos los negocios de una cuenta. Devuelve las fotos a borrar.
+  reiniciarEstadisticas(usuarioId) {
+    const ids = q('SELECT id FROM negocios WHERE usuario_id = ?').all(usuarioId).map((n) => n.id);
+    const fotos = [];
+    const cuenta = { visitas: 0, calificaciones: 0, quejas: 0 };
+    db.exec('BEGIN');
+    try {
+      for (const id of ids) {
+        q('SELECT foto FROM quejas WHERE negocio_id = ? AND foto IS NOT NULL').all(id).forEach((x) => fotos.push({ nombre: x.foto, privado: true }));
+        cuenta.quejas += Number(q('DELETE FROM quejas WHERE negocio_id = ?').run(id).changes);
+        cuenta.calificaciones += Number(q('DELETE FROM calificaciones WHERE negocio_id = ?').run(id).changes);
+        cuenta.visitas += Number(q('DELETE FROM visitas WHERE negocio_id = ?').run(id).changes);
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    return { fotos, cuenta, negocios: ids.length };
   },
   fijarCiclo: (id, ciclo) => q('UPDATE usuarios SET ciclo = ? WHERE id = ?').run(CICLOS_OK.includes(ciclo) ? ciclo : 'mensual', id),
   // Suscripción: último día pagado (o null = sin vencimiento). Al cambiarla se reinician los avisos.

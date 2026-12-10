@@ -128,7 +128,7 @@ router.post('/negocios', conArchivos(['logo', 'banner']), verificarCsrf, (req, r
     borrarSubidos(req);
     return res.status(403).send(views.formNegocio(req, { nuevo: true, negocio: req.body, errores: ['Llegaste al límite de negocios de tu plan.'] }));
   }
-  const { errores, datos } = validarNegocio(req.body, req.usuario.email);
+  const { errores, datos } = validarNegocio(req.body, correos.fijoDe(req.usuario));
   if (req.errorArchivo) errores.push(req.errorArchivo);
   if (errores.length) {
     borrarSubidos(req);
@@ -228,7 +228,7 @@ router.post('/negocios/:id/duplicar', verificarCsrf, (req, res) => {
 router.post('/negocios/:id', conArchivos(['logo', 'banner']), verificarCsrf, (req, res) => {
   const n = propio(req, res, req.params.id);
   if (!n) return borrarSubidos(req);
-  const { errores, datos } = validarNegocio(req.body, req.usuario.email);
+  const { errores, datos } = validarNegocio(req.body, correos.fijoDe(req.usuario));
   if (req.errorArchivo) errores.push(req.errorArchivo);
   if (errores.length) {
     borrarSubidos(req);

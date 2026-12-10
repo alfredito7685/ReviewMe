@@ -389,3 +389,47 @@ test('sin SMTP el panel avisa, la queja dice «no enviado» y el correo de prueb
   const r = await otro.form(`/panel/negocios/${negocioResto.id}/probar-correo`, { _csrf: csrf });
   assert.match(await r.text(), /falta configurar el correo/);
 });
+
+test('el admin fija el correo de quejas de una cuenta y lo aplica a todos sus negocios', async () => {
+  const u = db.usuarioPorEmail('dueno@ejemplo.com');
+  const antes = db.negociosDeUsuario(u.id);
+  assert.ok(antes.length >= 1);
+  const csrf = await admin.csrf(`/admin/clientes/${u.id}`);
+  let r = await admin.form(`/admin/usuarios/${u.id}/correo-quejas`, { _csrf: csrf, correo_quejas: 'no-es-correo' });
+  assert.strictEqual(r.status, 400);
+  r = await admin.form(`/admin/usuarios/${u.id}/correo-quejas`, { _csrf: csrf, correo_quejas: 'Direccion@CostaLinda.com.mx' });
+  assert.strictEqual(r.status, 200);
+  const despues = db.negociosDeUsuario(u.id);
+  for (const n of despues) assert.match(n.correo, /^direccion@costalinda\.com\.mx/);
+  // El dueño ve el correo fijo nuevo y no lo puede cambiar al editar
+  const html = await (await dueno(`/panel/negocios/${despues[0].id}/editar`)).text();
+  assert.match(html, /direccion@costalinda\.com\.mx/);
+  const c2 = await dueno.csrf(`/panel/negocios/${despues[0].id}/editar`);
+  const n0 = despues[0];
+  await dueno.form(`/panel/negocios/${n0.id}`, { _csrf: c2, nombre: n0.nombre, local: n0.local || '', google_url: n0.google_url, correo2: 'sucursal@costalinda.com.mx', tipo_encuesta: n0.tipo_encuesta });
+  assert.strictEqual(db.negocioPorId(n0.id).correo, 'direccion@costalinda.com.mx, sucursal@costalinda.com.mx');
+  // Vacío = vuelve al correo de la cuenta, conservando el adicional
+  await admin.form(`/admin/usuarios/${u.id}/correo-quejas`, { _csrf: csrf, correo_quejas: '' });
+  assert.strictEqual(db.negocioPorId(n0.id).correo, 'dueno@ejemplo.com, sucursal@costalinda.com.mx');
+});
+
+test('el admin pone en 0 las estadísticas de una cuenta (pide escribir su correo)', async () => {
+  const u = db.usuarioPorEmail('dueno@ejemplo.com');
+  const n = db.negociosDeUsuario(u.id)[0];
+  await nuevaCalificacion(n.slug, 5);
+  await fetch(`${base}/r/${n.slug}?o=qr`);
+  assert.ok(db.estadisticas({ usuarioId: u.id }).total > 0 || db.listarUsuarios().find((x) => x.id === u.id).calificaciones > 0);
+  const csrf = await admin.csrf(`/admin/clientes/${u.id}`);
+  let r = await admin.form(`/admin/usuarios/${u.id}/estadisticas-a-cero`, { _csrf: csrf, confirmar: 'otro@correo.com' });
+  assert.strictEqual(r.status, 400);
+  assert.ok(db.listarUsuarios().find((x) => x.id === u.id).calificaciones > 0);
+  r = await admin.form(`/admin/usuarios/${u.id}/estadisticas-a-cero`, { _csrf: csrf, confirmar: 'dueno@ejemplo.com' });
+  assert.strictEqual(r.status, 200);
+  assert.match(await r.text(), /Estadísticas en 0/);
+  const fila = db.listarUsuarios().find((x) => x.id === u.id);
+  assert.strictEqual(fila.calificaciones, 0);
+  assert.strictEqual(fila.pendientes, 0);
+  for (const x of db.negociosDeUsuario(u.id)) assert.ok(db.sinUso(x.id));
+  // La cuenta y sus negocios siguen
+  assert.ok(db.negociosDeUsuario(u.id).length >= 1);
+});
