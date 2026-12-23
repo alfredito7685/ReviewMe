@@ -1,5 +1,5 @@
 const { esc, documento, isotipo, logo3d } = require('./comun');
-const { OPC, CAMPOS_OPCIONALES } = require('../lib/encuesta');
+const { OPC, ASPECTOS } = require('../lib/encuesta');
 const config = require('../config');
 
 const ICONO_NEGOCIO = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M11 21v-3h2v3"/></svg>';
@@ -122,16 +122,16 @@ function restaurante(n, { token, valores: b = {}, errores = [], campos = {} }) {
   const v = (k) => esc(b[k]);
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: config.zonaHoraria });
   const falta = (k) => (campos[k] ? ' falta' : '');
-  // Si el cliente ya había llenado algo opcional (o hay un error ahí), la sección queda abierta
-  const abrirExtra = CAMPOS_OPCIONALES.some((k) => (Array.isArray(b[k]) ? b[k].length : b[k])) || campos.fecha || campos.foto;
   const pocas = n.sucursales.length && n.sucursales.length <= 6;
+  const marcados = new Set((Array.isArray(b.aspectos) ? b.aspectos : [b.aspectos]).filter(Boolean));
+  const aspectos = ASPECTOS.map(([a, desc]) => `<label class="fila multi"><input type="checkbox" name="aspectos" value="${esc(a)}"${marcados.has(a) ? ' checked' : ''}><span><b>${esc(a)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}</span></label>`).join('');
 
-  return pagina(n, 'Cuéntanos qué pasó', `
+  return pagina(n, 'Cuéntanos sobre tu experiencia', `
 <main class="embudo angosto">
   <form class="hoja encuesta formulario" method="post" action="/r/${esc(n.slug)}/opinion" enctype="multipart/form-data" novalidate>
     <header class="cabeza">${logoImg(n, 'logo-mini')}<b>${esc(n.nombre)}${n.local ? `<small class="local">${esc(n.local)}</small>` : ''}</b></header>
-    <h1>Cuéntanos qué pasó</h1>
-    <p class="sub">Lamentamos que tu visita no fuera la mejor. Toma menos de un minuto y le llega directo al gerente.</p>
+    <h1>Cuéntanos sobre tu experiencia</h1>
+    <p class="sub">Lamentamos que tu visita a ${esc(n.nombre)} no haya cumplido con tus expectativas. Queremos escucharte y mejorar.</p>
     ${resumenErrores(errores)}
     <input type="hidden" name="c" value="${esc(token)}">
     ${trampa}
@@ -147,9 +147,20 @@ function restaurante(n, { token, valores: b = {}, errores = [], campos = {} }) {
         ${msg(campos, 'sucursal')}
       </fieldset>` : ''}
 
-      <label class="campo">¿Qué pasó? <em>*</em>
-        <textarea name="que_paso" rows="4" required maxlength="2000" placeholder="Cuéntanos con tus palabras qué pasó…"
-          data-msg="Cuéntanos qué pasó, aunque sea en una línea.">${v('que_paso')}</textarea>${msg(campos, 'que_paso')}</label>
+      <fieldset class="grupo${falta('aspectos')}" data-req data-msg="Elige al menos un aspecto.">
+        <legend class="campo"><span class="num">1</span> ¿En qué aspectos no cumplimos tus expectativas? <em>*</em></legend>
+        <p class="ayuda">Puedes seleccionar varias opciones.</p>
+        ${aspectos}
+        ${msg(campos, 'aspectos')}
+      </fieldset>
+      <div data-si="aspectos=Otro">
+        <label class="campo">¿Cuál otro aspecto?
+          <input name="aspecto_otro" maxlength="150" placeholder="Escríbelo aquí" value="${v('aspecto_otro')}"></label>
+      </div>
+
+      <label class="campo"><span class="num">2</span> ¿Qué sucedió durante tu visita? <em>*</em>
+        <textarea name="que_paso" rows="4" required maxlength="2000" placeholder="Cuéntanos con tus propias palabras."
+          data-msg="Cuéntanos qué sucedió, aunque sea en una línea.">${v('que_paso')}</textarea>${msg(campos, 'que_paso')}</label>
 
       <fieldset class="grupo${falta('sintio')}" data-req data-msg="Elige «Sí» o «No».">
         <legend class="campo">¿Alguien se sintió mal después de comer? <em>*</em></legend>
@@ -167,49 +178,41 @@ function restaurante(n, { token, valores: b = {}, errores = [], campos = {} }) {
           <span>Acepto que usen esta información de salud solo para atender mi caso.</span></label>
         ${msg(campos, 'consentimiento_salud')}
       </div>
-
-      ${bloqueContacto(v, campos, 'whatsapp')}
-
-      <label class="campo">Tu nombre <small>(opcional)</small>
-        <input name="nombre" maxlength="100" placeholder="Para saber cómo dirigirnos a ti" value="${v('nombre')}" autocomplete="name"></label>
     </div>
 
-    <details class="extra"${abrirExtra ? ' open' : ''}>
-      <summary><span><b>Ayúdanos con más detalles</b><small>Opcional · nos ayuda a que no vuelva a pasar</small></span></summary>
-      <div class="tarjeta">
-        <p class="campo">¿Qué falló? <small>Puedes elegir varias</small></p>
-        <div class="chips">${opciones('fallo', OPC.fallo, b.fallo, { tipo: 'checkbox' })}</div>
-        <label class="campo">¿Qué platillo o bebida?
-          <input name="platillo" maxlength="150" placeholder="Ej. Enchiladas suizas" value="${v('platillo')}"></label>
-        <p class="campo">¿Qué pasó con la comida?</p>
-        <div class="chips">${opciones('comida', OPC.comida, b.comida, { tipo: 'checkbox' })}</div>
-        <p class="campo">¿Cuánto tiempo esperaste?</p>
-        <div class="chips">${opciones('espera', OPC.espera, b.espera)}</div>
-        <p class="campo">¿Qué te gustaría que hiciéramos?</p>
-        <div class="chips">${opciones('solucion', OPC.solucion, b.solucion)}</div>
-        <p class="campo">¿Cómo fue tu pedido?</p>
-        <div class="chips">${opciones('pedido', OPC.pedido, b.pedido)}</div>
-        <div data-si="pedido=A domicilio">
-          <p class="campo">¿Por dónde pediste?</p>
-          <div class="chips">${opciones('canal', OPC.canal, b.canal)}</div>
-        </div>
-        <div class="dos">
-          <label class="campo">Fecha de la visita
-            <input type="date" name="fecha" max="${hoy}" value="${v('fecha')}" data-msg="Revisa la fecha de tu visita.">${msg(campos, 'fecha')}</label>
-          <label class="campo">Ticket o pedido
-            <input name="ticket" maxlength="40" placeholder="Ej. 004512" value="${v('ticket')}"></label>
-        </div>
-        <p class="campo">Turno</p>
-        <div class="chips">${opciones('turno', OPC.turno, b.turno)}</div>
-        <label class="campo">¿Quién te atendió?
-          <input name="atendio" maxlength="100" placeholder="Nombre del mesero o cajero" value="${v('atendio')}"></label>
-        <p class="campo">¿Volverías a visitarnos?</p>
-        <div class="chips">${opciones('volveria', OPC.volveria, b.volveria)}</div>
-        <p class="campo">Foto del platillo o del ticket</p>
-        <label class="subir"><input type="file" name="foto" accept="image/png,image/jpeg,image/webp"><span>+ Subir foto</span></label>
-        ${msg(campos, 'foto')}
+    <div class="tarjeta">
+      <fieldset class="grupo${falta('gerente')}" data-req data-msg="Elige una opción.">
+        <legend class="campo"><span class="num">3</span> ¿El gerente o encargado se acercó a tu mesa durante tu visita? <em>*</em></legend>
+        <div class="chips">${opciones('gerente', OPC.gerente, b.gerente, { requerido: true })}</div>
+        ${msg(campos, 'gerente')}
+      </fieldset>
+
+      <fieldset class="grupo${falta('atendida')}" data-req data-msg="Elige una opción.">
+        <legend class="campo"><span class="num">4</span> ¿Tu inconformidad fue atendida y solucionada? <em>*</em></legend>
+        ${filas('atendida', OPC.atendida, b.atendida, true)}
+        ${msg(campos, 'atendida')}
+      </fieldset>
+
+      <label class="campo"><span class="num">5</span> ¿Qué podríamos hacer para recuperar tu confianza? <small>(opcional)</small>
+        <textarea name="recuperar" rows="3" maxlength="1000" placeholder="Tu idea nos ayuda a mejorar.">${v('recuperar')}</textarea></label>
+    </div>
+
+    <div class="tarjeta">
+      <p class="campo titulo-seccion"><span class="num">6</span> Permítenos dar seguimiento a tu experiencia</p>
+      <label class="campo">Tu nombre <small>(opcional)</small>
+        <input name="nombre" maxlength="100" placeholder="Para saber cómo dirigirnos a ti" value="${v('nombre')}" autocomplete="name"></label>
+      ${bloqueContacto(v, campos, 'whatsapp')}
+      <p class="campo">Fecha y hora aproximada de tu visita <small>(opcional)</small></p>
+      <div class="dos">
+        <label class="campo">Fecha
+          <input type="date" name="fecha" max="${hoy}" value="${v('fecha')}" data-msg="Revisa la fecha de tu visita.">${msg(campos, 'fecha')}</label>
+        <label class="campo">Hora aproximada
+          <input name="hora" maxlength="40" placeholder="Ej. 2:30 pm" value="${v('hora')}"></label>
       </div>
-    </details>
+      <p class="campo">Foto del platillo o del ticket <small>(opcional)</small></p>
+      <label class="subir"><input type="file" name="foto" accept="image/png,image/jpeg,image/webp"><span>+ Subir foto</span></label>
+      ${msg(campos, 'foto')}
+    </div>
 
     <label class="check acepta${falta('acepta')}"><input type="checkbox" name="acepta" value="si" required${b.acepta === 'si' ? ' checked' : ''}
       data-msg="Acepta el aviso de privacidad para poder enviar tu comentario.">

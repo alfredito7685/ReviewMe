@@ -54,10 +54,10 @@ function nuevaCalificacion(slug, estrellas) {
 
 // Lo esencial (obligatorio) + algunos detalles opcionales
 const RESTO_OK = {
-  sucursal: 'Sucursal Centro', que_paso: 'Llegó fría y tarde', sintio: 'No', whatsapp: '614 123 4567', acepta: 'si',
-  nombre: 'Ana López', fecha: '2026-11-20', turno: 'Comida', pedido: 'A domicilio', canal: 'App de reparto',
-  fallo: ['Temperatura', 'Tiempo de espera'], platillo: 'Enchiladas suizas', comida: 'Llegó fría', espera: '30 a 45 min',
-  solucion: 'Un cupón para tu próxima visita', volveria: 'Tal vez',
+  sucursal: 'Sucursal Centro', aspectos: ['Servicio', 'Alimentos y bebidas', 'Otro'], aspecto_otro: 'El estacionamiento',
+  que_paso: 'Llegó fría y tarde', sintio: 'No', gerente: 'No', atendida: 'Parcialmente',
+  recuperar: 'Un cupón para tu próxima visita', whatsapp: '614 123 4567', acepta: 'si',
+  nombre: 'Ana López', fecha: '2026-11-20', hora: '2:30 pm',
 };
 const enviarResto = (campos) => {
   const fd = new FormData();
@@ -241,31 +241,39 @@ test('el formulario sencillo guarda la queja y le avisa al dueño por correo', a
   assert.strictEqual(r.headers.get('location'), '/r/elotes-charly');
 });
 
-test('la queja de restaurante cabe en una pantalla: lo esencial obligatorio y los detalles opcionales', async () => {
+test('la queja de restaurante trae las 6 preguntas nuevas, la de salud y la foto opcional', async () => {
   const loc = (await nuevaCalificacion('restaurante-prueba', 1)).headers.get('location');
   const html = await (await fetch(base + loc)).text();
-  for (const t of ['Cuéntanos qué pasó', 'menos de un minuto', '¿Qué sucursal visitaste?', 'Sucursal Centro', '¿Qué pasó?',
-    '¿Alguien se sintió mal después de comer?', 'Con uno basta', 'Ayúdanos con más detalles', 'Ambiente (ruido, música, clima)',
-    'Tenía un objeto extraño', 'Más de 45 min', 'Un cupón para tu próxima visita', 'aviso de privacidad', 'name="foto"', 'Enviar al gerente'])
+  for (const t of ['Cuéntanos sobre tu experiencia', 'no haya cumplido con tus expectativas', '¿Qué sucursal visitaste?', 'Sucursal Centro',
+    '¿En qué aspectos no cumplimos tus expectativas?', 'Puedes seleccionar varias opciones.',
+    'Servicio', 'atención, amabilidad y tiempos de espera', 'Alimentos y bebidas', 'Limpieza e higiene', 'Ambientación',
+    'Atención gerencial', 'Relación calidad-precio', 'value="Otro"',
+    '¿Qué sucedió durante tu visita?', 'Cuéntanos con tus propias palabras.', '¿Alguien se sintió mal después de comer?',
+    '¿El gerente o encargado se acercó a tu mesa durante tu visita?', 'No lo recuerdo',
+    '¿Tu inconformidad fue atendida y solucionada?', 'Sí, completamente', 'Parcialmente', 'No informé al personal',
+    '¿Qué podríamos hacer para recuperar tu confianza?', 'Permítenos dar seguimiento a tu experiencia',
+    'Con uno basta', 'Fecha y hora aproximada de tu visita', 'Hora aproximada', 'aviso de privacidad', 'name="foto"', 'Enviar al gerente'])
     assert.ok(html.includes(t), t);
-  // Ya no hay pasos ni calificaciones por área, y no promete "2 minutos"
-  for (const t of ['PASO 1 DE 4', 'Precio-calidad', 'unos 2 minutos', 'data-siguiente']) assert.ok(!html.includes(t), t);
-  // Los detalles opcionales empiezan cerrados
-  assert.match(html, /<details class="extra">/);
+  assert.strictEqual((html.match(/type="checkbox" name="aspectos"/g) || []).length, 7); // opción múltiple
+  for (const t of ['PASO 1 DE 4', 'data-siguiente', 'Ayúdanos con más detalles', 'Tenía un objeto extraño']) assert.ok(!html.includes(t), t);
 });
 
 test('con solo lo esencial y un WhatsApp, la queja le llega al gerente', async () => {
   const token = (await nuevaCalificacion('restaurante-prueba', 2)).headers.get('location').split('c=')[1];
   const antes = bandejaLocal.length;
-  const r = await enviarResto({ c: token, sucursal: 'Sucursal Norte', que_paso: 'Nadie nos atendió', sintio: 'No', whatsapp: '614 555 1234', acepta: 'si' });
+  const r = await enviarResto({ c: token, sucursal: 'Sucursal Norte', aspectos: ['Servicio', 'Atención gerencial'], que_paso: 'Nadie nos atendió',
+    sintio: 'No', gerente: 'No', atendida: 'No informé al personal', whatsapp: '614 555 1234', acepta: 'si' });
   assert.strictEqual(r.headers.get('location'), '/r/restaurante-prueba/gracias');
   assert.strictEqual(bandejaLocal.length, antes + 1);
   const t = bandejaLocal.at(-1).text;
   assert.match(t, /Sucursal: Sucursal Norte/);
-  assert.match(t, /Qué pasó: Nadie nos atendió/);
+  assert.match(t, /En qué no cumplimos: Servicio, Atención gerencial/);
+  assert.match(t, /Qué sucedió: Nadie nos atendió/);
+  assert.match(t, /¿El gerente se acercó a la mesa\?: No/);
+  assert.match(t, /¿Se atendió y solucionó\?: No informé al personal/);
   assert.match(t, /WhatsApp: 614 555 1234/);
   assert.match(t, /Prefiere contacto por: WhatsApp/);
-  assert.ok(t.indexOf('Sucursal') < t.indexOf('Qué pasó'), 'lo importante va primero');
+  assert.ok(t.indexOf('Sucursal') < t.indexOf('Qué sucedió'), 'lo importante va primero');
   const q = db.listarQuejas(negocioResto.id)[0];
   assert.strictEqual(q.telefono, '614 555 1234');
   assert.strictEqual(q.correo, null);
@@ -273,23 +281,27 @@ test('con solo lo esencial y un WhatsApp, la queja le llega al gerente', async (
 
 test('también basta solo con el correo', async () => {
   const token = (await nuevaCalificacion('restaurante-prueba', 3)).headers.get('location').split('c=')[1];
-  const r = await enviarResto({ c: token, sucursal: 'Sucursal Centro', que_paso: 'Sucio', sintio: 'No', correo: 'beto@ejemplo.com', acepta: 'si' });
+  const r = await enviarResto({ c: token, sucursal: 'Sucursal Centro', aspectos: 'Limpieza e higiene', que_paso: 'Sucio', sintio: 'No',
+    gerente: 'Sí', atendida: 'Parcialmente', correo: 'beto@ejemplo.com', acepta: 'si' });
   assert.strictEqual(r.headers.get('location'), '/r/restaurante-prueba/gracias');
   assert.match(bandejaLocal.at(-1).text, /Prefiere contacto por: Correo/);
 });
 
 test('si falta algo, el mensaje sale junto al campo y se conserva lo que ya escribió', async () => {
   const token = (await nuevaCalificacion('restaurante-prueba', 2)).headers.get('location').split('c=')[1];
-  const r = await enviarResto({ c: token, sucursal: '', que_paso: '', whatsapp: '614', platillo: 'Enchiladas suizas', acepta: 'si' });
+  const r = await enviarResto({ c: token, sucursal: '', aspectos: 'Otro', aspecto_otro: 'El estacionamiento', que_paso: '', whatsapp: '614', hora: '9 pm', acepta: 'si' });
   assert.strictEqual(r.status, 400);
   const html = await r.text();
-  assert.match(html, /Revisa estos 4 datos/);
+  assert.match(html, /Revisa estos 6 datos/);
   assert.match(html, /data-msg-de="sucursal">Elige la sucursal que visitaste\./);
-  assert.match(html, /data-msg-de="que_paso">Cuéntanos qué pasó/);
+  assert.match(html, /data-msg-de="que_paso">Cuéntanos qué sucedió/);
   assert.match(html, /data-msg-de="sintio">Elige «Sí» o «No»\./);
+  assert.match(html, /data-msg-de="gerente">Elige una opción\./);
+  assert.match(html, /data-msg-de="atendida">Elige una opción\./);
   assert.match(html, /data-msg-de="whatsapp">Revisa tu WhatsApp: debe tener 10 dígitos\./);
-  assert.match(html, /value="Enchiladas suizas"/); // conserva lo que ya escribió…
-  assert.match(html, /<details class="extra" open>/); // …y deja abiertos los detalles que llenó
+  assert.match(html, /value="El estacionamiento"/); // conserva lo que ya escribió…
+  assert.match(html, /value="9 pm"/);
+  assert.match(html, /name="aspectos" value="Otro" checked/); // …y lo que ya marcó
   assert.match(html, /class="grupo falta"/);
 });
 
@@ -306,8 +318,9 @@ test('si alguien se sintió mal, la queja es URGENTE y guarda la foto en privado
   assert.strictEqual(bandejaLocal.length, antes + 1);
   assert.match(correo.subject, /^URGENTE/);
   assert.match(correo.text, /Dolor de estómago/);
-  assert.match(correo.text, /Temperatura, Tiempo de espera/);
-  assert.match(correo.text, /App de reparto/);
+  assert.match(correo.text, /Servicio, Alimentos y bebidas, Otro: El estacionamiento/);
+  assert.match(correo.text, /Qué haría recuperar su confianza: Un cupón/);
+  assert.match(correo.text, /Hora aproximada: 2:30 pm/);
 
   const q = db.listarQuejas(negocioResto.id)[0];
   assert.strictEqual(q.urgente, 1);
