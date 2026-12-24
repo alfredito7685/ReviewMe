@@ -247,15 +247,15 @@ test('la queja de restaurante trae las 6 preguntas nuevas, la de salud y la foto
   for (const t of ['Cuéntanos sobre tu experiencia', 'no haya cumplido con tus expectativas', '¿Qué sucursal visitaste?', 'Sucursal Centro',
     '¿En qué aspectos no cumplimos tus expectativas?', 'Puedes seleccionar varias opciones.',
     'Servicio', 'atención, amabilidad y tiempos de espera', 'Alimentos y bebidas', 'Limpieza e higiene', 'Ambientación',
-    'Atención gerencial', 'Relación calidad-precio', 'value="Otro"',
+    'Atención gerencial', 'value="Otro"',
     '¿Qué sucedió durante tu visita?', 'Cuéntanos con tus propias palabras.', '¿Alguien se sintió mal después de comer?',
     '¿El gerente o encargado se acercó a tu mesa durante tu visita?', 'No lo recuerdo',
     '¿Tu inconformidad fue atendida y solucionada?', 'Sí, completamente', 'Parcialmente', 'No informé al personal',
     '¿Qué podríamos hacer para recuperar tu confianza?', 'Permítenos dar seguimiento a tu experiencia',
     'Con uno basta', 'Fecha y hora aproximada de tu visita', 'Hora aproximada', 'aviso de privacidad', 'name="foto"', 'Enviar al gerente'])
     assert.ok(html.includes(t), t);
-  assert.strictEqual((html.match(/type="checkbox" name="aspectos"/g) || []).length, 7); // opción múltiple
-  for (const t of ['PASO 1 DE 4', 'data-siguiente', 'Ayúdanos con más detalles', 'Tenía un objeto extraño']) assert.ok(!html.includes(t), t);
+  assert.strictEqual((html.match(/type="checkbox" name="aspectos"/g) || []).length, 6); // opción múltiple
+  for (const t of ['Relación calidad-precio', 'PASO 1 DE 4', 'data-siguiente', 'Ayúdanos con más detalles', 'Tenía un objeto extraño']) assert.ok(!html.includes(t), t);
 });
 
 test('con solo lo esencial y un WhatsApp, la queja le llega al gerente', async () => {
