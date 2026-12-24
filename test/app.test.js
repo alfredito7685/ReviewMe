@@ -247,27 +247,27 @@ test('la queja de restaurante trae las 6 preguntas nuevas, la de salud y la foto
   for (const t of ['Cuéntanos sobre tu experiencia', 'no haya cumplido con tus expectativas', '¿Qué sucursal visitaste?', 'Sucursal Centro',
     '¿En qué aspectos no cumplimos tus expectativas?', 'Puedes seleccionar varias opciones.',
     'Servicio', 'atención, amabilidad y tiempos de espera', 'Alimentos y bebidas', 'Limpieza e higiene', 'Ambientación',
-    'Atención gerencial', 'value="Otro"',
+    'value="Otro"',
     '¿Qué sucedió durante tu visita?', 'Cuéntanos con tus propias palabras.', '¿Alguien se sintió mal después de comer?',
     '¿El gerente o encargado se acercó a tu mesa durante tu visita?', 'No lo recuerdo',
     '¿Tu inconformidad fue atendida y solucionada?', 'Sí, completamente', 'Parcialmente', 'No informé al personal',
     '¿Qué podríamos hacer para recuperar tu confianza?', 'Permítenos dar seguimiento a tu experiencia',
     'Con uno basta', 'Fecha y hora aproximada de tu visita', 'Hora aproximada', 'aviso de privacidad', 'name="foto"', 'Enviar al gerente'])
     assert.ok(html.includes(t), t);
-  assert.strictEqual((html.match(/type="checkbox" name="aspectos"/g) || []).length, 6); // opción múltiple
-  for (const t of ['Relación calidad-precio', 'PASO 1 DE 4', 'data-siguiente', 'Ayúdanos con más detalles', 'Tenía un objeto extraño']) assert.ok(!html.includes(t), t);
+  assert.strictEqual((html.match(/type="checkbox" name="aspectos"/g) || []).length, 5); // opción múltiple
+  for (const t of ['Relación calidad-precio', 'Atención gerencial', 'PASO 1 DE 4', 'data-siguiente', 'Ayúdanos con más detalles', 'Tenía un objeto extraño']) assert.ok(!html.includes(t), t);
 });
 
 test('con solo lo esencial y un WhatsApp, la queja le llega al gerente', async () => {
   const token = (await nuevaCalificacion('restaurante-prueba', 2)).headers.get('location').split('c=')[1];
   const antes = bandejaLocal.length;
-  const r = await enviarResto({ c: token, sucursal: 'Sucursal Norte', aspectos: ['Servicio', 'Atención gerencial'], que_paso: 'Nadie nos atendió',
+  const r = await enviarResto({ c: token, sucursal: 'Sucursal Norte', aspectos: ['Servicio', 'Limpieza e higiene'], que_paso: 'Nadie nos atendió',
     sintio: 'No', gerente: 'No', atendida: 'No informé al personal', whatsapp: '614 555 1234', acepta: 'si' });
   assert.strictEqual(r.headers.get('location'), '/r/restaurante-prueba/gracias');
   assert.strictEqual(bandejaLocal.length, antes + 1);
   const t = bandejaLocal.at(-1).text;
   assert.match(t, /Sucursal: Sucursal Norte/);
-  assert.match(t, /En qué no cumplimos: Servicio, Atención gerencial/);
+  assert.match(t, /En qué no cumplimos: Servicio, Limpieza e higiene/);
   assert.match(t, /Qué sucedió: Nadie nos atendió/);
   assert.match(t, /¿El gerente se acercó a la mesa\?: No/);
   assert.match(t, /¿Se atendió y solucionó\?: No informé al personal/);
